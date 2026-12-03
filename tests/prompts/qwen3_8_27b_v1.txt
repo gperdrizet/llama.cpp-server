@@ -820,7 +820,6 @@ Session cwd remains /home/siderealyear/llama.cpp; directory changes made by the 
 
 I have enough to answer questions 1 and 2 definitively. Let me nail down question 3 by checking whether the 7B was under load / slow at the times of the timeouts, and confirm the classifier's actual request shape.
 
-{"command": "cd /home/siderealyear/llama.cpp\necho \"=== llama-cuda (pyrite local) logs: last 40 lines around any coder/7b + load ===\"\ndocker logs llama-cuda --since 20h 2>&1 | grep -iE 'load|slot|active|loaded|unloaded|prompt eval|eval time|7b|coder|tokens per second|t/s' | tail -30\necho\necho \"=== eth-node reachable? latency check to 7B ===\"\nfor i in 1 2 3; do\n  /usr/bin/time -f \"round %e: %es\" curl -s -o /dev/null -m 20 \\\n    -H \"Content-Type: application/json\" \\\n    -d '{\"model\":\"Qwen2.5-Coder-7B\",\"max_tokens\":5,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}' \\\n    http://100.64.0.5:8080/v1/chat/completions 2>&1\ndone", "description": "Check local llama.cpp load and measure 7B latency over Tailscale"}
 
 === llama-cuda (pyrite local) logs: last 40 lines around any coder/7b + load ===
 [40181] slot print_timing: id  0 | task 15814 | n_gen =   3424, tg =  15.35 t/s, tg_3s =  12.84 t/s
@@ -846,8 +845,6 @@ I have enough to answer questions 1 and 2 definitively. Let me nail down questio
 [40181] slot print_timing: id  0 | task 15814 | n_gen =   4309, tg =  15.15 t/s, tg_3s =  14.49 t/s
 [40181] slot print_timing: id  0 | task 15814 | n_gen =   4367, tg =  15.19 t/s, tg_3s =  18.76 t/s
 [40181] slot print_timing: id  0 | task 15814 | n_gen =   4430, tg =  15.25 t/s, tg_3s =  20.80 t/s
-[40181] slot print_timing: id  0 | task 15814 | prompt eval time =    3594.23 ms /   441 tokens (    8.15 ms per token,   122.70 tokens per second)
-[40181] slot print_timing: id  0 | task 15814 |        eval time =  291678.59 ms /  4449 tokens (   65.58 ms per token,    15.25 tokens per second)
 [40181] slot print_timing: id  0 | task 15814 |       total time =  295272.81 ms /  4890 tokens
 [40181] slot print_timing: id  0 | task 15814 |    graphs reused =      11498
 [40181] slot print_timing: id  0 | task 15814 |   graph reallocs =          0    /     0        (same size) / (changed size)

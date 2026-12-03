@@ -41,16 +41,25 @@ stop/restart guard.
 
 Data retention
 --------------
-* One JSON file per LAUNCH (trial x prompt) under `<output_dir>/runs/`,
-  holding the trial number, every parameter, the full PP decay curve
-  (parsed from the server log), the request timings, and the server-log
-  tail. These are what you plot per-run later.
-* The Optuna study itself in a SQLite database (`storage`), so a run is
-  RESUMABLE: re-run with the same config and the sampler continues from
-  where it left off (completed trials are not re-run).
-* `n_trials` is the number of trials THIS invocation runs on top of what
-  is already in the database.
-* On finish, `<output_dir>/summary.json` records the best trial so far.
+* One JSON file per LAUNCH (trial x prompt) under
+  `<output_dir>/<study_name>/runs/`, holding the trial number, every
+  parameter, the full PP decay curve (parsed from the server log), the
+  request timings, and the server-log tail. These are what you plot per-run
+  later. Runs are namespaced PER STUDY because a model's directory is shared
+  by every version of its study (`...-v1`, `...-v2`) and trial numbers
+  restart per study — without the namespace, a later version would
+  overwrite an earlier one's `trial-0001_...` files. The study's
+  `summary.json` lives in the same per-study directory.
+* The Optuna study itself in a SQLite database (`storage`, default: ONE
+  shared db per model inside the model's results directory —
+  `<results>/llama-server-optuna-bench/<model_name>/<model_name>-optuna.db`;
+  the run files and summary live in the same directory), so a run is
+  RESUMABLE: re-run with the same
+  config and the sampler continues from where it left off (completed
+  trials are not re-run). Because the default db is shared per model, every
+  version of a study (`...-v1`, `...-v2`, `...-v3`) lives in the same file
+  and a single `optuna dashboard` pointed at it can switch between versions
+  without restarting.
 
 Search space (all from the config file)
 ---------------------------------------
@@ -111,6 +120,23 @@ error lines — the real reason, since the driver's own message is a generic
 "load timeout / exited early"). A trial where some prompts succeeded
 reports the mean over the succeeding ones.
 
+Stopping mid-run
+----------------
+Send SIGINT/SIGTERM (Ctrl-C, or `kill <pid>`) ONCE: the in-flight launch and
+the rest of the current trial run to completion, the loop then ends BEFORE
+the next trial, `<output_dir>/summary.json` is written (it is overwritten
+when the study is resumed), and the production containers are restored.
+Send it TWICE to force-stop the in-flight launch container and abort
+immediately (the summary and the production restart still happen). Either
+way there are no orphaned containers and no failed trials from the stop.
+
+`--deadline` stops on a wall clock instead of a signal: 'HH:MM' (next
+occurrence — today if still ahead, else tomorrow) or 'YYYY-MM-DDTHH:MM'.
+The in-flight trial finishes, NO new trial starts, summary.json is written
+and the production containers are restored — built for unattended windows
+(`llama_server_nightly.py` runs one every night). The last trial may
+overrun the deadline by at most one trial's duration.
+
 NOTE on resources
 -----------------
 As with the sibling tool, this STOPS the production container(s)
@@ -128,15 +154,20 @@ Usage:
         --config tests/config/llama-server-optuna-bench/Qwen3.8-27B.json
     .venv/bin/python tests/bench/llama_server_optuna_bench.py --config ... --dry-run
     .venv/bin/python tests/bench/llama_server_optuna_bench.py --config ... --n-trials 20
+    # stop a running optimization cleanly (see "Stopping mid-run"):
+    kill <pid>            # or Ctrl-C in its terminal
+    # resume later (same db): re-run the same command; --db points at an
+    # existing db when one predates the shared-per-model default.
 '''
 
 import argparse
 import itertools
 import json
 import re
+import signal
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import optuna
@@ -150,10 +181,98 @@ if hasattr(optuna, "TrialPruned"):
 else:  # pragma: no cover - older Optuna
     TrialPrunedError = optuna.TrialPrunedError
 
+# --------------------------------------------------------------------------
+# graceful stop
+# --------------------------------------------------------------------------
+
+class GracefulStop:
+    '''Signal handling for the optimization loop.
+
+    First SIGINT/SIGTERM (Ctrl-C, or `kill <pid>`): raises the study's stop
+    flag, so `study.optimize` ends BEFORE the next trial — the in-flight
+    launch and the rest of the current trial run to completion (no failed
+    trials, no orphaned containers), then main's `finally` writes
+    summary.json (overwritten on resume) and restores the production
+    containers. Second SIGINT/SIGTERM: force-stops the in-flight bench
+    container and aborts immediately (production is still restored by the
+    `finally` block).
+    '''
+
+    def __init__(self, study: optuna.study.Study):
+        self.study = study
+        self.requested = False
+        self._installed = False
+        # Aware local datetime the run must stop at (None = no deadline).
+        # Checked at every trial boundary in objective(); set by main() from
+        # --deadline so unattended nightly windows stop on a wall clock.
+        self.deadline = None
+        # Set by the objective() closure as each trial starts, so a force
+        # stop can leave the in-flight trial in a terminal state (not stuck
+        # RUNNING in the DB on the next resume).
+        self.current_trial = None
+
+    def _handle(self, signum, frame):
+        if self.requested:
+            stopped = LLM.stop_active_launch(timeout=15)
+            t = self.current_trial
+            if t is not None:
+                try:
+                    storage = self.study._storage
+                    tid = storage.get_trial_id_from_study_id_trial_number(
+                        self.study._study_id, t.number)
+                    if storage.get_trial(tid).state.name == "RUNNING":
+                        t.set_user_attr(
+                            "prune_reason",
+                            "force-stopped by a second SIGINT/SIGTERM")
+                        storage.set_trial_state_values(
+                            tid, optuna.trial.TrialState.PRUNED)
+                except Exception as e:
+                    print(f"  !! could not mark the in-flight trial pruned: {e}",
+                          flush=True)
+            print(f"\n!! second stop signal: "
+                  + ("force-stopped the in-flight launch container; " if stopped
+                     else "no in-flight launch to stop; ")
+                  + "aborting (the summary will still be written and "
+                    "production restored)", flush=True)
+            raise SystemExit(128 + signum)
+        self.requested = True
+        # Optuna's optimize loop checks `study._stop_flag` at the top of every
+        # iteration, so this ends the loop before a new trial is started.
+        try:
+            self.study._stop_flag = True
+        except AttributeError:  # pragma: no cover - older Optuna
+            print("\n!! this Optuna build has no study._stop_flag; the loop "
+                  "will keep running until n_trials is reached", flush=True)
+            return
+        print(f"\ngraceful stop requested: finishing the current trial "
+              f"({len(self.study.trials)} trial(s) so far), then shutting "
+              f"down and writing summary.json. Send SIGINT/SIGTERM again to "
+              f"force-stop the in-flight launch.", flush=True)
+
+    def install(self):
+        if self._installed:
+            return
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, self._handle)
+        self._installed = True
+
+    def uninstall(self):
+        if not self._installed:
+            return
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, signal.default_int_handler
+                          if sig == signal.SIGINT else signal.SIG_DFL)
+        self._installed = False
+
+
 # Bumped whenever the objective's definition changes, so a study built with an
 # older objective is never silently mixed with new trial values (the raw
 # `wall_request_s` objective and the standardized T* are NOT comparable).
-OBJECTIVE_VERSION = "standardized-v1"
+OBJECTIVE_VERSION = "standardized-v1.1"
+# v1.1: gen curve is a step function (the server flushes cumulative times in
+# chunks); per-flush observations + fit-vs-observed sanity + wall-anchored
+# degenerate-fit rejection. v1 values from the same launches were inflated
+# up to 10^2-10^3x and are NOT comparable across the version change.
 
 # Import the shared engine and canonical paths. Works both as
 # `python tests/bench/llama_server_optuna_bench.py` and as an import.
@@ -251,20 +370,29 @@ def sample_params(trial, config: dict) -> tuple:
         trial.set_user_attr("prune_reason", f"ubatch {ubatch} > batch {batch}")
         raise TrialPrunedError()
 
+    # Flags the server actually sees = swept value, else an explicit value
+    # pinned in the config's `fixed` block. (A flag that is neither swept nor
+    # fixed is left to the server default.)
+    fixed = config.get("fixed") or {}
+
+    def flag_value(flag):
+        v = params.get(flag)
+        return v if v is not None else fixed.get(flag)
+
     # llama.cpp hard constraints, pruned pre-launch so we never spend a full
     # load on a combo the server rejects deterministically at context
-    # creation. Both only apply when `--flash-attn` was EXPLICITLY sampled to
-    # off; if the flag isn't in the space the server uses its default
-    # (auto → on when supported), so neither constraint is in force and we
-    # must not prune.
-    fa = params.get("--flash-attn")
+    # creation. Both only apply when `--flash-attn` is EXPLICITLY off (swept
+    # or pinned in `fixed`); if the flag is neither the server uses its
+    # default (auto → on when supported), so neither constraint is in force
+    # and we must not prune.
+    fa = flag_value("--flash-attn")
     fa_off = fa is not None and str(fa).strip().lower() != "on"
     if fa_off:
         # (1) A quantized (non-f16/bf16) K or V cache can only be created with
         #     flash attention enabled ("quantized V cache requires flash_attn
         #     to be enabled").
         for cache_flag in ("--cache-type-k", "--cache-type-v"):
-            ct = params.get(cache_flag)
+            ct = flag_value(cache_flag)
             if ct is not None and str(ct) not in ("", "f16", "bf16", "auto"):
                 trial.set_user_attr(
                     "prune_reason",
@@ -274,7 +402,7 @@ def sample_params(trial, config: dict) -> tuple:
         # (2) SPLIT_MODE_TENSOR itself requires flash attention, regardless of
         #     cache dtype ("SPLIT_MODE_TENSOR requires flash_attn to be
         #     enabled").
-        sm = params.get("--split-mode")
+        sm = flag_value("--split-mode")
         if sm is not None and str(sm).strip().lower() == "tensor":
             trial.set_user_attr(
                 "prune_reason",
@@ -289,8 +417,8 @@ def sample_params(trial, config: dict) -> tuple:
     # testable. The full-offload values are config-driven (`full_offload_ngl`,
     # plus the built-in `-1` sentinel); everything else at partial offload is
     # pruned pre-launch rather than spending a ~1-minute crashed launch.
-    sm = params.get("--split-mode")
-    ngl = params.get("--n-gpu-layers")
+    sm = flag_value("--split-mode")
+    ngl = flag_value("--n-gpu-layers")
     if (sm is not None and str(sm).strip().lower() == "tensor"
             and ngl is not None
             and not is_full_offload(ngl, config)):
@@ -406,8 +534,13 @@ def launch_objective(result: dict, parsed: dict):
 
 
 def write_run_file(output_dir: Path, record: dict) -> Path:
-    '''One JSON file per launch, written atomically (tmp + rename).'''
-    runs_dir = output_dir / "runs"
+    '''One JSON file per launch, written atomically (tmp + rename).
+
+    Runs live under a per-STUDY subdirectory of the (per-model) output dir:
+    every version of a model's study shares the model directory, and trial
+    numbers restart per study, so the study namespace keeps a later version's
+    `trial-0001_...` files from overwriting an earlier one's.'''
+    runs_dir = output_dir / record["study"] / "runs"
     runs_dir.mkdir(parents=True, exist_ok=True)
     stem = Path(record["prompt"]).stem
     path = runs_dir / f"trial-{record['trial']:04d}_r{record['run']:02d}_{stem}.json"
@@ -454,17 +587,72 @@ def check_study_objective(config: dict, db_path: Path, study_name: str) -> None:
         f"explicitly.")
 
 
-def run_study(config: dict, n_trials: int, seed=None) -> optuna.study.Study:
-    '''Create/resume the study in the SQLite DB and run n_trials more trials.'''
+def default_db_path(config: dict) -> Path:
+    '''Default SQLite storage: ONE shared db per model, inside the model's
+    results directory (see default_output_dir), so every version of a study
+    (`...-v1`, `...-v2`, `...-v3`) lives in the same file — a single
+    `optuna dashboard` pointed at it can switch between versions without
+    restarting. Override with the config's `storage` key or `--db`.'''
+    name = config.get("model_name") or config.get("study_name") or "model"
+    return default_output_dir(config) / f"{name}-optuna.db"
+
+
+def default_output_dir(config: dict) -> Path:
+    '''Default output directory: ONE per model, containing the model's db,
+    plus one subdirectory per study (the per-launch run JSONs in `runs/`
+    and `summary.json`). All results for a given model live in this one
+    directory. Override with the config's `output_dir` key or
+    `--output-dir`.'''
+    name = config.get("model_name") or config.get("study_name") or "model"
+    return paths.RESULTS_DIR / "llama-server-optuna-bench" / name
+
+
+def parse_deadline(spec: str) -> datetime:
+    '''Parse a `--deadline` spec into an aware local datetime.
+
+    'HH:MM' is the NEXT occurrence of that local time (today if still ahead,
+    otherwise tomorrow); 'YYYY-MM-DDTHH:MM[:SS]' (a space instead of 'T' is
+    accepted) is taken as local time and must be in the future.'''
+    now = datetime.now().astimezone()
+    m = re.match(r"^(\d{1,2}):(\d{2})$", spec)
+    if m:
+        hour, minute = int(m.group(1)), int(m.group(2))
+        if not (0 <= hour <= 23 and 0 <= minute <= 59):
+            raise ValueError(f"deadline {spec!r}: bad time of day")
+        cand = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if cand <= now:
+            cand += timedelta(days=1)
+        return cand
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?$",
+                 spec)
+    if m:
+        try:
+            cand = datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)),
+                            int(m.group(4)), int(m.group(5)),
+                            int(m.group(6) or 0)).astimezone()
+        except ValueError as e:
+            raise ValueError(f"deadline {spec!r}: {e}")
+        if cand <= now:
+            raise ValueError(f"deadline {spec!r} is not in the future")
+        return cand
+    raise ValueError(
+        f"deadline {spec!r}: expected 'HH:MM' or 'YYYY-MM-DDTHH:MM[:SS']")
+
+
+def run_study(config: dict, n_trials: int, seed=None,
+              deadline: datetime = None) -> optuna.study.Study:
+    '''Create/resume the study in the SQLite DB and run n_trials more trials.
+
+    `deadline` (aware local datetime): stop before starting any trial past
+    this wall-clock time — see the `--deadline` docs in main().'''
+
 
     study_name = config.get("study_name") or \
         f"{config['model_name']}-optuna"
     db_path = Path(config.get("storage",
-                              str(paths.RESULTS_DIR / "llama-server-optuna-bench"
-                                  / f"{study_name}.db"))
-                   ).expanduser().resolve()
+                              str(default_db_path(config)))).expanduser().resolve()
     output_dir = Path(config.get("output_dir",
-                                 str(db_path.parent / study_name))).expanduser().resolve()
+                                 str(default_output_dir(config)))).expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -497,6 +685,27 @@ def run_study(config: dict, n_trials: int, seed=None) -> optuna.study.Study:
     launch_counter = itertools.count()
 
     def objective(trial: optuna.trial.Trial) -> float:
+        # Wall-clock stop, checked at the trial boundary: the current trial
+        # (already started when objective() was called) still runs to
+        # completion, but no NEW trial may start past the deadline. The trial
+        # is PRUNED with the reason (never fake-valued) so the DB stays
+        # resumable; the stop flag ends the optimize loop after it.
+        if stop.deadline is not None \
+                and datetime.now().astimezone() >= stop.deadline:
+            trial.set_user_attr(
+                "prune_reason",
+                f"deadline {stop.deadline:%Y-%m-%d %H:%M} reached before "
+                "this trial started; no launch was spent")
+            stop.requested = True
+            try:
+                stop.study._stop_flag = True
+            except AttributeError:  # pragma: no cover - older Optuna
+                pass
+            print(f"  deadline {stop.deadline:%Y-%m-%d %H:%M} reached: "
+                  f"no more trials; finishing shutdown (summary + production "
+                  f"restore still happen)", flush=True)
+            raise TrialPrunedError()
+        stop.current_trial = trial
         params, spec_flags = sample_params(trial, config)
         model_file = qmap[params["quant"]]
         cell = build_cell(params, config)
@@ -505,6 +714,10 @@ def run_study(config: dict, n_trials: int, seed=None) -> optuna.study.Study:
         per_prompt = []
         values = []
         low_conf_prompts = []
+        # A stop requested between trials must not start ANOTHER one; the
+        # current trial (already started when objective() was called) runs to
+        # completion either way — that is the "finish the current trial"
+        # promise of GracefulStop.
         for i, pfile in enumerate(prompts, 1):
             launch_id = next(launch_counter)
             print(f"  [trial {trial.number}] launch {launch_id}: "
@@ -577,6 +790,20 @@ def run_study(config: dict, n_trials: int, seed=None) -> optuna.study.Study:
                       f"       server said: {shown}", flush=True)
 
             path = write_run_file(output_dir, record)
+            std_obj = record.get("objective") or {}
+            if std_obj.get("objective_rejected"):
+                trial.set_user_attr("rejected", True)
+                trial.set_user_attr(
+                    "rejected_reasons",
+                    std_obj.get("objective_low_confidence_reasons", []))
+                print(f"    !! DEGENERATE OBJECTIVE: "
+                      f"{' ; '.join(std_obj.get('objective_low_confidence_reasons', []))}\n"
+                      f"       objective is far above the measured wall time; "
+                      f"the TPE landscape would be corrupted. STOPPING the "
+                      f"study — fix the harness, then resume with a NEW "
+                      f"study_name.", flush=True)
+                study.stop()
+                raise TrialPrunedError()
             per_prompt.append({"prompt": record["prompt"],
                                "status": record["status"],
                                "objective_s": record.get("objective_s"),
@@ -584,6 +811,7 @@ def run_study(config: dict, n_trials: int, seed=None) -> optuna.study.Study:
                                "objective_low_confidence": record.get("objective_low_confidence"),
                                "wall_objective_s": record.get("wall_objective_s"),
                                "error": record.get("error"),
+                               "error_lines": record.get("error_lines"),
                                "file": str(path)})
 
         trial.set_user_attr("params", params)
@@ -600,14 +828,37 @@ def run_study(config: dict, n_trials: int, seed=None) -> optuna.study.Study:
             raise TrialPrunedError()
 
         if not values:
-            trial.set_user_attr("prune_reason", "all prompts failed")
+            # Classify the failure from the captured server log so the DB
+            # prune reason says WHY, not just that it happened (e.g. a CUDA
+            # OOM at load or mid-stream looks identical to a hung server).
+            n_oom = 0
+            for r in per_prompt:
+                if any("out of memory" in str(line).lower()
+                       or "cudamalloc failed" in str(line).lower()
+                       for line in r.get("error_lines") or []):
+                    n_oom += 1
+            if n_oom:
+                trial.set_user_attr(
+                    "prune_reason",
+                    f"all prompts failed (CUDA OOM in {n_oom}/"
+                    f"{len(per_prompt)} launch(es) — see per_prompt "
+                    f"error_lines)")
+            else:
+                trial.set_user_attr("prune_reason", "all prompts failed")
             raise TrialPrunedError()
 
         return sum(values) / len(values)
 
-    study.optimize(objective, n_trials=n_trials)
+    stop = GracefulStop(study)
+    stop.deadline = deadline
+    stop.install()
+    try:
+        study.optimize(objective, n_trials=n_trials)
+    finally:
+        stop.uninstall()
     print(f"study {study_name!r}: {len(study.trials)} trial(s) total after "
-          f"this invocation", flush=True)
+          f"this invocation"
+          + (" (graceful stop)" if stop.requested else ""), flush=True)
     return study
 
 
@@ -641,7 +892,8 @@ def write_summary(study: optuna.study.Study, db_path: Path,
         }
     except ValueError:
         summary["best"] = None
-    path = output_dir / "summary.json"
+    path = output_dir / study.study_name / "summary.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(summary, indent=2))
     return summary
 
@@ -663,9 +915,21 @@ def main() -> int:
     parser.add_argument("--study-name", type=str, default=None,
                         help="override config study_name")
     parser.add_argument("--db", type=str, default=None,
-                        help="override config storage (SQLite path)")
+                        help="override config storage (SQLite path). Default: "
+                             "one shared db per model inside the model's "
+                             "results directory "
+                             "(<results>/llama-server-optuna-bench/"
+                             "<model_name>/<model_name>-optuna.db), so "
+                             "v1/v2/v3 of a study live side by side in one "
+                             "file")
     parser.add_argument("--output-dir", type=str, default=None,
                         help="override config output_dir (per-run files + summary)")
+    parser.add_argument("--deadline", type=str, default=None,
+                        help="wall-clock stop time: 'HH:MM' (next occurrence) "
+                             "or 'YYYY-MM-DDTHH:MM' (local). The in-flight "
+                             "trial finishes, no new trial starts, summary is "
+                             "written and production restored — for "
+                             "unattended windows (see llama_server_nightly.py)")
     parser.add_argument("--no-stop-production", action="store_true",
                         help="do NOT stop/restart the production container(s) "
                              "(llama-cuda); the VRAM gate will refuse launches "
@@ -689,13 +953,16 @@ def main() -> int:
     n_trials = args.n_trials if args.n_trials is not None \
         else int(config.get("n_trials", 20))
     seed = args.seed if args.seed is not None else config.get("seed")
+    try:
+        deadline = parse_deadline(args.deadline) if args.deadline else None
+    except ValueError as e:
+        parser.error(str(e))
 
     study_name = config.get("study_name") or f"{config['model_name']}-optuna"
     db_path = Path(config.get("storage",
-                              str(paths.RESULTS_DIR / "llama-server-optuna-bench"
-                                  / f"{study_name}.db"))).expanduser().resolve()
-    output_dir = Path(config.get("output_dir", str(db_path.parent / study_name))
-                      ).expanduser().resolve()
+                              str(default_db_path(config)))).expanduser().resolve()
+    output_dir = Path(config.get("output_dir",
+                                 str(default_output_dir(config)))).expanduser().resolve()
 
     # ---- validate everything that a failed trial would discover the hard
     # way (multi-minute loads), BEFORE touching production ----
@@ -729,7 +996,9 @@ def main() -> int:
               f"+ G(..., {obj_cfg['output_tokens']})  "
               f"(stream-fit tail={obj_cfg['gen_fit_tail_steps']}, "
               f"low-confidence below {obj_cfg['min_gen_tokens']} gen tokens)")
-        print(f"n_trials     : {n_trials} (this invocation)")
+        print(f"n_trials     : {n_trials} (this invocation)"
+              + (f"  deadline: {deadline:%Y-%m-%d %H:%M}"
+                 if deadline else ""))
         total = 1
         for flag, choices in space.items():
             print(f"  space {flag:18s} {choices}")
@@ -747,7 +1016,9 @@ def main() -> int:
 
     print(f"llama-server-optuna-bench: {config['model_name']} "
           f"({config['models_path']})")
-    print(f"  db={db_path}  runs={output_dir / 'runs'}  n_trials={n_trials}")
+    print(f"  db={db_path}  runs={output_dir / study_name / 'runs'}  "
+          f"n_trials={n_trials}"
+          + (f"  deadline={deadline:%Y-%m-%d %H:%M}" if deadline else ""))
     print(f"  objective = mean over {[p.name for p in prompts]} of T* "
           f"({OBJECTIVE_VERSION}): {obj_cfg['prompt_tokens']}-token PP + "
           f"{obj_cfg['output_tokens']}-token generation at that context; "
@@ -766,21 +1037,28 @@ def main() -> int:
     LLM.cleanup_stale_bench()
 
     stopped_production = []
+    study = None
     try:
         stopped_production = LLM.stop_production_containers(config)
-        study = run_study(config, n_trials, seed=seed)
-        summary = write_summary(study, db_path, output_dir)
-        print(f"  summary -> {output_dir / 'summary.json'}")
-        if summary.get("best"):
-            b = summary["best"]
-            print(f"  best: trial {b['trial']}  {b['value_s']:.1f} s  "
-                  f"params={ {k: v for k, v in b['params'].items()} } "
-                  f"spec={b['spec_mode']}")
-        else:
-            print("  (no COMPLETE trials yet — every trial so far pruned/failed)")
+        study = run_study(config, n_trials, seed=seed, deadline=deadline)
     finally:
-        # Runs on clean exit AND on any crash (exceptions, Ctrl-C), so the
-        # production container is always brought back however the run ends.
+        # Runs on a clean finish, on a graceful stop (SIGINT/SIGTERM), AND on
+        # any crash: always write summary.json (it is overwritten when the
+        # study is resumed) and always bring the production containers back.
+        if study is not None:
+            try:
+                summary = write_summary(study, db_path, output_dir)
+                print(f"  summary -> {output_dir / study.study_name / 'summary.json'}")
+                if summary.get("best"):
+                    b = summary["best"]
+                    print(f"  best: trial {b['trial']}  {b['value_s']:.1f} s  "
+                          f"params={ {k: v for k, v in b['params'].items()} } "
+                          f"spec={b['spec_mode']}")
+                else:
+                    print("  (no COMPLETE trials yet — every trial so far "
+                          "pruned/failed)")
+            except Exception as e:
+                print(f"  !! could not write summary: {e}")
         LLM.restore_production_containers(stopped_production)
 
     return 0

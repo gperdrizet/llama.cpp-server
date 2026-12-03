@@ -1,0 +1,10 @@
+{
+    "_comment": "Unattended nightly optuna-bench config, consumed by tests/bench/llama_server_nightly.py (fired daily at 23:30 by the llama-bench-nightly user timer). study_config is relative to the repo root — flip this pointer to chug a different model's study. Times are local (America/New_York); start_window may span midnight.",
+
+    "study_config": "tests/config/llama-server-optuna-bench/Inkling-2-Mini.json",
+
+    "start_window":    ["01:00", "02:00"],
+    "budget_hours":    4.0,
+    "hard_deadline":   "06:00",
+    "min_remaining_hours": 2
+}

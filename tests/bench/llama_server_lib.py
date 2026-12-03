@@ -257,6 +257,32 @@ def normalize_gen_curve(curve) -> list:
     return sorted(by_n.items())
 
 
+def gen_curve_segments(curve: list) -> list:
+    '''Collapse the step-function gen curve into one observation per flush.
+
+    The server updates the cumulative decode time only when it flushes, so
+    the (n_tokens, t_ms) curve is flat over most of its range and the
+    advances carry a whole chunk's time. Adjacent-pair differencing
+    attributes a flush's full time to a single token, which sends the OLS
+    slope of the last N deltas off the rails (observed: objectives 10^2-10^3x
+    the measured wall time). One observation per flush run instead:
+    (mid_token, run_ms / run_tokens).
+    '''
+    obs = []
+    if not curve:
+        return obs
+    run_start = curve[0][0]
+    prev_t = curve[0][1]
+    for n, t in curve[1:]:
+        if t > prev_t:
+            dn = n - run_start
+            if dn >= 1:
+                obs.append((run_start + dn / 2.0, (t - prev_t) / dn))
+            run_start = n
+            prev_t = t
+    return obs
+
+
 def _ols(xs: list, ys: list):
     '''Ordinary least squares -> (intercept, slope), or None if degenerate.'''
     n = len(xs)
@@ -296,6 +322,7 @@ def standardized_objective(parsed: dict, response: dict, config: dict,
     diag = {
         "objective_mode": None,
         "objective_s": None,
+        "objective_rejected": False,
         "objective_low_confidence": False,
         "objective_low_confidence_reasons": [],
         "objective_ref_prompt_tokens": L0,
@@ -343,16 +370,14 @@ def standardized_objective(parsed: dict, response: dict, config: dict,
         gen_s = 0.0                      # the first token is free)
         diag["objective_mode"] = "pp-only"
     elif len(curve) >= 2:
-        # per-token decode cost (ms) at context position L_obs + n
-        deltas = []
-        for (n_prev, t_prev), (n, t) in zip(curve, curve[1:]):
-            dn = n - n_prev
-            if dn < 1:
-                continue
-            dt = (t - t_prev) / dn
-            if dt < 0:
-                continue
-            deltas.append((n, dt))
+        # per-flush decode cost (ms/tok) at the run's mid context position.
+        # The server flushes cumulative times in chunks, so the per-token
+        # curve is a step function: most adjacent deltas are zero and the
+        # rest carry the whole flush's time. Differencing adjacent pairs
+        # attributes a flush's worth of time to a single token and the OLS
+        # slope goes off the rails (observed: objectives 10^2-10^3x wall).
+        # Collapse to one observation per flush before fitting.
+        deltas = gen_curve_segments(curve)
         if len(deltas) >= 2:
             tail = deltas[-obj["gen_fit_tail_steps"]:]
             fit = _ols([L_obs + n for n, _ in tail], [dt for _, dt in tail])
@@ -365,18 +390,33 @@ def standardized_objective(parsed: dict, response: dict, config: dict,
                 if a + b * (L_obs + 1) <= 0:    # keep per-step cost positive
                     a = max(1e-6, sum(dt for _, dt in tail) / len(tail)
                             - b * (L_obs + 1))
-                # step 1 is the "free" token (logits come from prompt eval)
-                gen_ms = sum(max(0.0, a + b * (L0 + k))
-                             for k in range(2, N0 + 1))
-                gen_s = gen_ms / 1000.0
-                diag["objective_mode"] = "stream-fit"
-                diag["objective_gen_fit_steps"] = len(tail)
-                diag["objective_gen_fit_a_ms"] = round(a, 6)
-                diag["objective_gen_fit_b_ms_per_ctx"] = round(b, 9)
-                if len(tail) < obj["gen_fit_min_steps"]:
+                # sanity: the fitted step at the OBSERVED context must be
+                # within 2x of the observed mean decode step, otherwise the
+                # fit is garbage and we fall through to the linear-midpoint
+                # estimate below.
+                obs_ms = None
+                if ge.get("n_tokens", 0) > 1 and ge.get("t_ms"):
+                    obs_ms = ge["t_ms"] / (ge["n_tokens"] - 1)
+                fit_ms = a + b * (L_obs + 1)
+                if obs_ms is not None and \
+                        not (0.5 * obs_ms <= fit_ms <= 2.0 * obs_ms):
                     reasons.append(
-                        f"only {len(tail)} generation-fit steps "
-                        f"(< {obj['gen_fit_min_steps']})")
+                        f"stream fit deviates from observed decode step "
+                        f"({fit_ms:.0f} vs {obs_ms:.0f} ms/tok at ctx "
+                        f"{L_obs}); using the linear-midpoint estimate")
+                else:
+                    # step 1 is the "free" token (logits come from prompt eval)
+                    gen_ms = sum(max(0.0, a + b * (L0 + k))
+                                 for k in range(2, N0 + 1))
+                    gen_s = gen_ms / 1000.0
+                    diag["objective_mode"] = "stream-fit"
+                    diag["objective_gen_fit_steps"] = len(tail)
+                    diag["objective_gen_fit_a_ms"] = round(a, 6)
+                    diag["objective_gen_fit_b_ms_per_ctx"] = round(b, 9)
+                    if len(tail) < obj["gen_fit_min_steps"]:
+                        reasons.append(
+                            f"only {len(tail)} generation-fit steps "
+                            f"(< {obj['gen_fit_min_steps']})")
 
     if gen_s is None:
         # fallback: scale the observed mean decode step by the context-midpoint
@@ -410,6 +450,22 @@ def standardized_objective(parsed: dict, response: dict, config: dict,
 
     if pp_s is not None and gen_s is not None:
         diag["objective_s"] = round(pp_s + gen_s, 4)
+
+    # degenerate-fit guard, anchored on the host wall clock. T* is an
+    # extrapolation of the same request just measured, so when the measured
+    # prompt covered at least the reference it must sit near (or below) the
+    # wall time; far above it means the measurement pipeline is broken for
+    # this launch and the value must not enter the study (the bench script
+    # stops the study on `objective_rejected` instead of ranking noise).
+    wall_s = resp.get("wall_request_s")
+    if (diag["objective_s"] is not None and wall_s is not None
+            and float(wall_s) > 0
+            and diag["objective_s"] > 4.0 * float(wall_s)):
+        reasons.append(
+            f"degenerate fit: objective {diag['objective_s']:.0f}s is "
+            f">4x the observed wall time {float(wall_s):.0f}s")
+        diag["objective_rejected"] = True
+        diag["objective_s"] = None
     diag["objective_low_confidence"] = bool(reasons)
     return diag
 
@@ -632,12 +688,15 @@ def _build_server_command(config: dict, cell: dict, spec_flags: dict,
         "--alias", SERVER_ALIAS,
     ]
 
-    # The "prompt processing" progress line (the decay curve) is gated behind
-    # log-verbosity; use trace (5) so it is always present -- the log goes to
-    # a file, so the extra verbosity is free. Production runs at verbosity 3
-    # and still shows the line; lower it via the config to cut log volume.
+    # All three line families the parser needs (the "prompt processing"
+    # progress curve, "prompt eval time", and the generation "eval time")
+    # are printed at LOG_INF in llama.cpp, so the default verbosity 3 keeps
+    # them all. Do NOT use trace (5): it echoes the request body, so any
+    # timing text embedded in a prompt (e.g. a pasted transcript) parses as
+    # fake server timings, and it drowns the graph build in O(n^2) trace
+    # spam (23-45 min startups observed at ubatch >= 512).
     if "--log-verbosity" not in cell and "--log-verbosity" not in spec_flags:
-        cmd.extend(["--log-verbosity", "5"])
+        cmd.extend(["--log-verbosity", "3"])
 
     extend_cli_flags(cmd, cell)
     extend_cli_flags(cmd, spec_flags)
@@ -822,6 +881,23 @@ def main():
             "completion_tokens": final_timings.get("predicted_n"),
         }
 
+    # A stream that never completed is not an "ok" run: the server prints
+    # its eval summary only for a completed request, so on a dead stream the
+    # host parser would fall back to any timing text the server echoed from
+    # the prompt body and stamp phantom timings onto a dead run (the
+    # completion_tokens=1 / finish_reason=null incident). Mark it an error
+    # with the full server log instead.
+    want = int(cfg.get("ntg", 1))
+    ct = usage.get("completion_tokens")
+    if str(finish_reason or "").lower() not in ("stop", "length") \
+            or not isinstance(ct, int) or (ct < 1 and want > 1):
+        fail(f"generation stream did not complete: finish_reason="
+             f"{finish_reason!r} completion_tokens={ct!r} "
+             f"stream_chunks={len(chunks)} wall={wall:.1f}s -- the server "
+             f"likely died mid-stream (see server_log); refusing to mark "
+             f"the launch ok")
+        return
+
     write_result({
         "status": "ok",
         "response": {
@@ -964,16 +1040,53 @@ def restore_production_containers(stopped: list) -> None:
     for c in stopped:
         # Snapshot objects stay valid: docker-py's start posts by container
         # id, so the object captured at stop time is still addressable.
+        # Never consult `c.status` without a fresh reload first: it reads the
+        # CACHED attrs from stop time (a property over self.attrs, no fresh
+        # API call), so it still says "running" and a stale guard skips the
+        # start forever — the bug that left llama-cuda down after the
+        # 2026-11-30 run. The API start is idempotent: 204 -> started, 304 ->
+        # already running (someone else's `docker start`), neither raises.
         try:
-            if c.status == "running":
-                # Something (a manual `docker start`, an ansible run) already
-                # brought it back; don't double-start.
-                continue
+            try:
+                c.reload()
+                was_running = c.status == "running"
+            except docker.errors.DockerException:
+                was_running = False  # can't verify; attempt the start anyway
             c.start()
-            print(f"  restarted production container {c.name!r}")
+            if was_running:
+                print(f"  (production container {c.name!r} already running; "
+                      f"left as-is)")
+            else:
+                print(f"  restarted production container {c.name!r}")
         except docker.errors.DockerException as e:
             print(f"  !! FAILED to restart production container {c.name!r}: {e}")
             print(f"  !! start it manually: docker start {c.name}")
+
+
+# The bench container currently running (if any). The harness's signal
+# handler (GracefulStop) force-stops it on a SECOND SIGINT/SIGTERM so an
+# aborted run never leaves an orphaned container.
+_active_launch: dict = {"container": None}
+
+
+def stop_active_launch(timeout: int = 15) -> bool:
+    '''Force-stop the in-flight bench container, if any.
+
+    Called from a signal handler on the main thread, so keep it short and
+    non-raising. Returns True if a container was actually stopped.
+    '''
+    c = _active_launch.get("container")
+    if c is None:
+        return False
+    try:
+        c.stop(timeout=timeout)
+        print(f"  !! force-stopped in-flight launch container {c.name}",
+              flush=True)
+        return True
+    except Exception as e:
+        print(f"  !! could not force-stop in-flight launch container "
+              f"{c.name}: {e}", flush=True)
+        return False
 
 
 def run_bench_launch(config: dict, cell: dict, spec_flags: dict,
@@ -996,6 +1109,24 @@ def run_bench_launch(config: dict, cell: dict, spec_flags: dict,
     prompt_host = Path(prompt_file).expanduser().resolve()
     if not prompt_host.is_file():
         return {"status": "error", "error": f"prompt file not found: {prompt_host}"}
+
+    # Prompt hygiene: a prompt that contains llama-server timing text (e.g.
+    # a pasted session transcript) gets echoed into the server log at high
+    # verbosity and parses as fake eval lines OR fake PP progress points --
+    # the 27-run phantom incident (v1: eval lines; v3: 30 progress lines at
+    # 454 t/s from another machine). Fail the row with a clear cause
+    # instead of poisoning the study.
+    prompt_text = prompt_host.read_text(encoding="utf-8", errors="replace")
+    dirty = (RE_PROMPT_EVAL.search(prompt_text)
+             or RE_GEN_EVAL.search(prompt_text)
+             or RE_PROGRESS.search(prompt_text))
+    if dirty:
+        return {"status": "error",
+                "error": (f"prompt file {prompt_host.name} contains llama-server "
+                          f"timing text ('eval time' lines and/or "
+                          f"'prompt processing, n_tokens' progress lines -- "
+                          f"pasted transcript?) -- regenerate a clean prompt "
+                          f"before benchmarking")}
 
     # Preflight free VRAM. If another model (e.g. the production llama-cuda)
     # is resident, the server would OOM part-way through loading the full
@@ -1044,9 +1175,11 @@ def run_bench_launch(config: dict, cell: dict, spec_flags: dict,
     logs = b""
     try:
         container.start()
+        _active_launch["container"] = container
         exit_status = container.wait()["StatusCode"]
         logs = container.logs(stdout=True, stderr=True)
     finally:
+        _active_launch["container"] = None
         try:
             container.remove()
         except docker.errors.NotFound:
@@ -1134,10 +1267,10 @@ def run_launch(phase: str, config: dict, cell: dict, spec_label: dict,
         print(f"    !! launch failed: {str(result.get('error'))[:200]}")
         result_file.write(json.dumps(
             {"status": "error", "error": str(result.get("error", "unknown"))[-2000:],
-             # a load-timeout / early crash leaves its cause in the server
-             # log; the last lines (crash trace, OOM, load progress) are what
-             # the host needs to diagnose it
-             "server_log_tail": (result.get("server_log") or "")[-2000:],
+             # a load-timeout / early crash / dead decode leaves its cause
+             # in the server log; crash traces and OOM lines can be longer
+             # than a paragraph, so keep a wider tail than the ok rows
+             "server_log_tail": (result.get("server_log") or "")[-8000:],
              **tags}, separators=(",", ":")) + "\n")
         return launch_counter, None
 
@@ -1151,6 +1284,39 @@ def run_launch(phase: str, config: dict, cell: dict, spec_label: dict,
         return launch_counter, None
 
     resp = result.get("response") or {}
+
+    # Phantom-timing defense (depth 2; the driver already hard-fails an
+    # incomplete stream): the server prints its eval summary only when the
+    # request completes, so a parsed eval block that disagrees with the HTTP
+    # usage is text the server echoed from the prompt body, not a timing.
+    # Null the block out before it feeds the objective.
+    eval_diagnostics = []
+    fr = resp.get("finish_reason")
+    pt_http = resp.get("prompt_tokens")
+    ct_http = resp.get("completion_tokens")
+    if fr not in ("stop", "length"):
+        parsed["gen_eval"] = None
+        parsed["prompt_eval"] = None
+        eval_diagnostics.append(
+            f"incomplete stream (finish_reason={fr!r}): dropped parsed "
+            f"eval blocks (server prints evals only on completion)")
+    ge = parsed.get("gen_eval")
+    if ge and isinstance(ct_http, int) and ct_http > 0:
+        if abs(ge["n_tokens"] - ct_http) > max(4, 0.10 * ct_http):
+            eval_diagnostics.append(
+                f"gen_eval n_tokens={ge['n_tokens']} != completion_tokens="
+                f"{ct_http}: dropped gen_eval (echoed prompt text, not a "
+                f"server timing)")
+            parsed["gen_eval"] = None
+    pe = parsed.get("prompt_eval")
+    if pe and isinstance(pt_http, int) and pt_http > 0:
+        if abs(pe["n_tokens"] - pt_http) > max(4, 0.05 * pt_http):
+            eval_diagnostics.append(
+                f"prompt_eval n_tokens={pe['n_tokens']} != prompt_tokens="
+                f"{pt_http}: dropped prompt_eval (echoed prompt text, not a "
+                f"server timing)")
+            parsed["prompt_eval"] = None
+
     timings = resp.get("timings") or {}
     gen_curve = resp.get("gen_curve") or []
     effective_ntg = int(ntg if ntg is not None else config.get("ntg", 1))
@@ -1173,6 +1339,7 @@ def run_launch(phase: str, config: dict, cell: dict, spec_label: dict,
     common["timings_predicted_n"] = timings.get("predicted_n")
     common["timings_predicted_ms"] = timings.get("predicted_ms")
     common["gen_curve_points"] = len(gen_curve)
+    common["eval_diagnostics"] = eval_diagnostics or None
     # standardized-workload objective T* + its audit fields (see
     # standardized_objective); `wall_request_s` is kept alongside as raw data
     common.update(standardized_objective(parsed, resp, config, effective_ntg))
@@ -1187,8 +1354,13 @@ def run_launch(phase: str, config: dict, cell: dict, spec_label: dict,
         row = dict(common)
         row["point"] = i
         row.update(p)
-        if i == last and gen_curve:
-            row["gen_curve"] = gen_curve
+        if i == last:
+            if gen_curve:
+                row["gen_curve"] = gen_curve
+            # keep a log tail on successful rows too: the server log is the
+            # only record of what the server actually did (load path, VRAM
+            # warnings, spec counts) and a dead decode is otherwise invisible
+            row["server_log_tail"] = (result.get("server_log", "") or "")[-2000:]
         result_file.write(json.dumps(row, separators=(",", ":")) + "\n")
 
     return launch_counter, common

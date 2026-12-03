@@ -1,6 +1,6 @@
 {
     "model_name": "Inkling-2-Mini",
-    "study_name": "Inkling-2-Mini-optuna-std",
+    "study_name": "Inkling-2-Mini-optuna",
 
     "model_base": "Inkling-2-Mini",
     "quants": "UD-Q4_K_XL",
@@ -17,11 +17,11 @@
 
     "space": {
         "--flash-attn":    "on,off",
-        "--split-mode":    "layer,tensor",
-        "--cache-type-k":  "q8_0,q4_0,f16",
-        "--cache-type-v":  "q8_0,q4_0,f16",
-        "--batch-size":    "256,512,1024,2048",
-        "--ubatch-size":   "128,256,512,1024",
+        "--split-mode":    "layer",
+        "--cache-type-k":  "q4_0,q8_0,f16",
+        "--cache-type-v":  "q4_0,q8_0,f16",
+        "--batch-size":    "512,1024,2048",
+        "--ubatch-size":   "64,128,256",
         "--threads":       "12,18,24",
         "--threads-batch": "12,18,24"
     },
@@ -29,18 +29,6 @@
     "spec": {
         "modes": [
             { "name": "off" },
-            {
-                "name": "dspark",
-                "base_flags": {
-                    "--spec-type":        "draft-dspark",
-                    "--model-draft":      "/models/Inkling-2-Mini-dspark-Q8_0.gguf",
-                    "--gpu-layers-draft": "-1"
-                },
-                "params": {
-                    "--spec-draft-n-max": { "type": "int", "low": 3, "high": 6 },
-                    "--spec-draft-n-min": { "type": "int", "low": 0, "high": 3 }
-                }
-            },
             {
                 "name": "ngram-simple",
                 "base_flags": {"--spec-type": "ngram-simple"},
@@ -65,7 +53,7 @@
         "max_pp_extrapolation_ratio": 1.25
     },
 
-    "n_trials": 120,
+    "n_trials": 100,
     "seed": null,
 
     "load_timeout": 900,

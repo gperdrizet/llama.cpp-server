@@ -26,6 +26,7 @@ est tokens (or a real run's n_tokens) before trusting the size.
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 
 
@@ -176,6 +177,22 @@ def build_prompt(src: Path, target_tokens: int, ratio: float,
     return "\n\n".join(chunks), len(sources), sum(len(c) for c in chunks)
 
 
+# The bench harness (llama_server_lib) parses the server log, and the prompt
+# body can end up in that log (e.g. echoed at trace verbosity). If a prompt
+# contains llama-server timing text -- a transcript that pasted server logs
+# does -- those lines parse as fake eval / PP-progress lines and poison the
+# study (the 27-run phantom incident: v1 carried eval lines, v3 carried 30
+# "prompt processing, n_tokens" lines from a faster machine). The builder must
+# guarantee cleanliness, so drop any line carrying timing text.
+_TIMING_LINE_RE = re.compile(
+    r"[^\n]*(prompt processing, n_tokens|eval time)[^\n]*\n?")
+
+
+def strip_timing_lines(text: str) -> tuple[str, int]:
+    '''Drop lines containing llama-server timing text; return (text, n_dropped).'''
+    return _TIMING_LINE_RE.subn("", text)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build a long realistic benchmark prompt from transcripts")
     parser.add_argument("--out", required=True, type=Path,
@@ -199,12 +216,14 @@ def main():
     args = parser.parse_args()
 
     text, nsrc, nchars = build_prompt(args.src, args.target, args.ratio, args.offset)
+    text, n_timing = strip_timing_lines(text)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(text, encoding="utf-8")
 
     print(f"Wrote {args.out}")
     print(f"  chars        : {nchars}")
+    print(f"  timing lines : {n_timing} dropped (harness rejects prompts with timing text)")
     print(f"  est tokens   : {nchars / args.ratio:.0f}  (ratio {args.ratio})  [target {args.target}]")
     print(f"  sources      : {nsrc} transcript(s) from {args.src}")
     print("  (the llama-server run reports the true n_tokens; regenerate with a different "

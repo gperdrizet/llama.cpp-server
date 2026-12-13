@@ -15,3 +15,6 @@ models
 *.retry
 *.log
 .ansible/
+
+# Old data artifacts
+.archive/

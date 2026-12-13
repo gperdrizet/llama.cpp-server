@@ -8,7 +8,7 @@ space to Optuna's TPE sampler, which learns the interactions from the trials
 it has already spent and spends its budget on the promising regions.
 
 Objective (minimize): the mean, across every prompt in the config, of the
-**standardized-workload time** T* of one `/v1/completions` request — the time
+**standardized-workload time** T* of one `/v1/chat/completions` request — the time
 to process a FIXED reference prompt length L0 (`objective.prompt_tokens`,
 default 32768) and generate a FIXED reference output length N0
 (`objective.output_tokens`, default `ntg`) at that context:

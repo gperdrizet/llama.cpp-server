@@ -60,6 +60,14 @@ BOOL_FLAGS = {
     "--no-host":            ("--no-host", None),
 }
 
+# A space choice that means "do NOT emit this flag at all" — the server's
+# built-in default (no flag) is in force for that launch. Lets a study sweep
+# a flag's PRESENCE, e.g. the vision adapter axis:
+#   "--mmproj": "/models/x-mmproj-F16.gguf,__none__"
+# (There is no negated CLI form for path-valued flags, so on/off alone
+# cannot express "absent".)
+FLAG_OMIT = "__none__"
+
 
 def extend_cli_flags(cmd: list, flags: dict) -> None:
     '''Append a config flag dict to an argv list, handling bare bool switches.'''
@@ -75,6 +83,8 @@ def extend_cli_flags(cmd: list, flags: dict) -> None:
             else:
                 raise ValueError(f"{key}: expected on/off, got {value!r}")
         else:
+            if str(value).strip() == FLAG_OMIT:
+                continue  # sentinel: omit the flag entirely
             cmd.extend([key, str(value)])
 
 # Server log lines carry the curve. Matched per-line, most-specific first so
@@ -799,9 +809,18 @@ def main():
     try:
         with open(cfg["prompt_file"], "r", encoding="utf-8") as f:
             prompt = f.read()
+        # CHAT endpoint, not raw /v1/completions: the bench prompts are long
+        # agentic transcripts, and raw completion has the model *continue the
+        # text* -- Qwen3.8-Flash-Next emits EOS ~26-40 tokens in (the Dec 12-13
+        # pruned trials: finish_reason=stop, degenerate gen fit). As a single
+        # user message, each model's built-in GGUF chat template supplies the
+        # turn structure and it generates the full response (verified 2026-12-13:
+        # same prompt, temp 0 -> stop@26 on completions vs length@512 on chat).
+        # SSE shape is identical for the host's folding code: top-level
+        # `timings` snapshot in every chunk, `usage` in the closing chunk.
         payload = {
             "model": cfg["model_name"],
-            "prompt": prompt,
+            "messages": [{"role": "user", "content": prompt}],
             "max_tokens": cfg["ntg"],
             "temperature": 0,
             "stream": True,
@@ -810,7 +829,7 @@ def main():
         }
         data = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(
-            f"http://127.0.0.1:{port}/v1/completions", data=data,
+            f"http://127.0.0.1:{port}/v1/chat/completions", data=data,
             headers={"Content-Type": "application/json"})
         chunks = []
         raw_all = []

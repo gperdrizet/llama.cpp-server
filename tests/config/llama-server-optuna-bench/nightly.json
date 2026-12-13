@@ -1,10 +1,10 @@
 {
-    "_comment": "Unattended nightly optuna-bench config, consumed by tests/bench/llama_server_nightly.py (fired daily at 23:30 by the llama-bench-nightly user timer). study_config is relative to the repo root — flip this pointer to chug a different model's study. Times are local (America/New_York); start_window may span midnight.",
+    "_comment": "Unattended nightly optuna-bench config, consumed by tests/bench/llama_server_nightly.py (fired daily at 01:00 by the llama-bench-nightly user timer). study_config is relative to the repo root — flip this pointer to chug a different model's study. Times are local (America/New_York); start_window may span midnight. RUN 1-5 AM, DONE BY 5 AM: the last trial may start at 04:00 (hard_deadline); the worst observed trial takes ~56 min, so production is back well before 05:00. Rotation 2026-12-12..17: Qwen3.8-Flash-Next for the 5 nights starting 2026-12-12 01:00 (Inkling-2-Mini study left at 62/100 trials); the one-shot llama-bench-swap-20261217 timer re-points this file at Qwen3.8-27B.json at 2026-12-17 00:30 so the 2026-12-17 01:00 run starts the 27B study (via tests/bench/nightly_model_swap.py).",
 
-    "study_config": "tests/config/llama-server-optuna-bench/Inkling-2-Mini.json",
+    "study_config": "tests/config/llama-server-optuna-bench/Qwen3.8-Flash-Next.json",
 
-    "start_window":    ["01:00", "02:00"],
-    "budget_hours":    4.0,
-    "hard_deadline":   "06:00",
+    "start_window":    ["01:00", "04:00"],
+    "budget_hours":    3.0,
+    "hard_deadline":   "04:00",
     "min_remaining_hours": 2
 }

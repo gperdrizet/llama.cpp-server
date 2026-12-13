@@ -283,13 +283,18 @@ def main() -> int:
     cmd = [str(venv_python), str(BENCH),
            "--config", str(study_cfg_path),
            "--deadline", deadline.strftime("%Y-%m-%dT%H:%M")]
-    with night.log:
-        night.log.write(f"\n$ {' '.join(cmd)}\n"
-                        f"  started {now:%Y-%m-%d %H:%M:%S}  "
-                        f"n_trials_before={n_before}\n\n")
-        night.log.flush()
-        proc = subprocess.run(cmd, cwd=str(REPO_ROOT),
-                              stdout=night.log, stderr=subprocess.STDOUT)
+    # NB: do NOT wrap this in `with night.log:`. That context manager closes
+    # the file the instant subprocess.run() returns, so the "nightly bench
+    # done" logline and finish_status() below then crash with "I/O operation
+    # on closed file" — the bug that made every run night show as a failed
+    # systemd unit even though the bench itself succeeded. finish_status()
+    # closes the log on both the success and the not-restored paths.
+    night.log.write(f"\n$ {' '.join(cmd)}\n"
+                    f"  started {now:%Y-%m-%d %H:%M:%S}  "
+                    f"n_trials_before={n_before}\n\n")
+    night.log.flush()
+    proc = subprocess.run(cmd, cwd=str(REPO_ROOT),
+                          stdout=night.log, stderr=subprocess.STDOUT)
     rc = proc.returncode
     n_after = study_trial_count(studycfg, db_path)
 

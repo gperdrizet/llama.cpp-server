@@ -1186,6 +1186,15 @@ def run_bench_launch(config: dict, cell: dict, spec_flags: dict,
             str(models_host): {"bind": "/models", "mode": "ro"},
             str(prompt_host.parent): {"bind": "/prompts", "mode": "ro"},
             str(workdir): {"bind": "/work", "mode": "rw"},
+            # chat_templates/ from the repo root (ro): lets a study pin
+            # `--chat-template-file /chat_templates/<name>.jinja`. The
+            # unsloth Qwen GGUFs ship WITHOUT an embedded general.chat_template
+            # (verified 2026-12-13 on Qwen4/27B/Flash-Next shards), and
+            # llama.cpp's built-in fallback template differs between image
+            # versions, so every Qwen study pins the repo's qwen_chat.jinja
+            # explicitly. Skipped when the dir is missing (non-Qwen studies).
+            str(Path(__file__).resolve().parents[2] / "chat_templates"):
+                {"bind": "/chat_templates", "mode": "ro"},
         },
         device_requests=[docker.types.DeviceRequest(count=-1, capabilities=[["gpu"]])],
     )

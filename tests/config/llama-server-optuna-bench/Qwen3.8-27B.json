@@ -1,36 +1,34 @@
 {
-    "_comment": "Optuna study for Qwen3.8-27B — dense 27B, UD-Q4_K_M (16.5 GiB), fully resident in 2x P100 16GB. Production point (llama_router_presets/pyrite.ini [Qwen3.8-27B]): split-mode tensor, n-gpu-layers -1, ctx 131072, batch 4096/2048, threads 18/18, flash-attn on, kv q8_0/q8_0, MTP draft (mtp-Q4_0) n-max 3, mmproj; runs 400/33 TPS. The swept space explores AROUND that point (tensor full offload is the proven NCCL-safe regime on this box — partial-offload tensor is pre-pruned by the tool; layer split is included as an alternative), plus the PRESENCE of the vision adapter (--mmproj swept on/off via the __none__ sentinel — tests whether loading the ~0.9 GB mmproj perturbs perf). Spec axis is a wide net: off (control) vs production's MTP draft (mtp-Q4_0) vs the draft-free ngram family (simple, map-k, map-k4v, mod) — every type verified present in the server-cuda-v1.1.0 image via `llama-server --help` (--spec-type). Objective: standardized T* = P(32768) + G(32768, 4096) (see llama_server_optuna_bench.py). ctx 131072 / ntg 4096 match the Inkling-2-Mini benchmark exactly, so T* is directly comparable across models.",
-
+    "_comment": "Optuna study for Qwen3.8-27B \u2014 dense 27B, UD-Q4_K_M (16.5 GiB), fully resident in 2x P100 16GB. Production point (llama_router_presets/pyrite.ini [Qwen3.8-27B]): split-mode tensor, n-gpu-layers -1, ctx 131072, batch 4096/2048, threads 18/18, flash-attn on, kv q8_0/q8_0, MTP draft (mtp-Q4_0) n-max 3, mmproj; runs 400/33 TPS. The swept space explores AROUND that point (tensor full offload is the proven NCCL-safe regime on this box \u2014 partial-offload tensor is pre-pruned by the tool; layer split is included as an alternative), plus the PRESENCE of the vision adapter (--mmproj swept on/off via the __none__ sentinel \u2014 tests whether loading the ~0.9 GB mmproj perturbs perf). Spec axis is a wide net: off (control) vs production's MTP draft (mtp-Q4_0) vs the draft-free ngram family (simple, map-k, map-k4v, mod) \u2014 every type verified present in the server-cuda-v1.1.0 image via `llama-server --help` (--spec-type). Objective: standardized T* = P(32768) + G(32768, 4096) (see llama_server_optuna_bench.py). ctx 131072 / ntg 4096 match the Inkling-2-Mini benchmark exactly, so T* is directly comparable across models. 2026-12-13: the unsloth Qwen GGUFs ship WITHOUT an embedded general.chat_template (verified on the shards), so llama-server would fall back to its built-in default template, which differs between image versions -- pin the repo's qwen_chat.jinja (mounted at /chat_templates by the bench launch) with thinking disabled, identical across all three Qwen studies.",
     "model_name": "Qwen3.8-27B",
     "study_name": "Qwen3.8-27B-optuna",
-
     "model_base": "Qwen3.8-27B",
     "quants": "UD-Q4_K_M",
-
     "image": "ghcr.io/ggml-org/llama.cpp:server-cuda-v1.1.0",
-
     "fixed": {
-        "--ctx-size":      "131072",
-        "--device":        "CUDA0,CUDA1",
-        "--n-gpu-layers":  "-1",
-        "--main-gpu":      "0"
+        "--ctx-size": "131072",
+        "--device": "CUDA0,CUDA1",
+        "--n-gpu-layers": "-1",
+        "--main-gpu": "0",
+        "--chat-template-file": "/chat_templates/qwen_chat.jinja",
+        "--chat-template-kwargs": "{\"enable_thinking\": false}"
     },
-
     "space": {
-        "--flash-attn":    "on,off",
-        "--split-mode":    "tensor,layer",
-        "--cache-type-k":  "q4_0,q8_0,f16",
-        "--cache-type-v":  "q4_0,q8_0,f16",
-        "--batch-size":    "2048,4096,8192",
-        "--ubatch-size":   "1024,2048,4096",
-        "--threads":       "12,18,24",
+        "--flash-attn": "on,off",
+        "--split-mode": "tensor,layer",
+        "--cache-type-k": "q4_0,q8_0,f16",
+        "--cache-type-v": "q4_0,q8_0,f16",
+        "--batch-size": "2048,4096,8192",
+        "--ubatch-size": "1024,2048,4096",
+        "--threads": "12,18,24",
         "--threads-batch": "12,18,24",
-        "--mmproj":        "/models/Qwen3.8-27B-mmproj-F16.gguf,__none__"
+        "--mmproj": "/models/Qwen3.8-27B-mmproj-F16.gguf,__none__"
     },
-
     "spec": {
         "modes": [
-            { "name": "off" },
+            {
+                "name": "off"
+            },
             {
                 "name": "mtp",
                 "base_flags": {
@@ -38,51 +36,109 @@
                     "--spec-type": "draft-mtp"
                 },
                 "params": {
-                    "--spec-draft-n-max": { "type": "int", "low": 1, "high": 5 }
+                    "--spec-draft-n-max": {
+                        "type": "int",
+                        "low": 1,
+                        "high": 5
+                    }
                 }
             },
             {
                 "name": "ngram-simple",
-                "base_flags": { "--spec-type": "ngram-simple" },
+                "base_flags": {
+                    "--spec-type": "ngram-simple"
+                },
                 "params": {
-                    "--spec-ngram-simple-size-m":   { "type": "int", "low": 8, "high": 64 },
-                    "--spec-ngram-simple-size-n":   { "type": "int", "low": 4, "high": 16 },
-                    "--spec-ngram-simple-min-hits": { "type": "int", "low": 1, "high": 4 }
+                    "--spec-ngram-simple-size-m": {
+                        "type": "int",
+                        "low": 8,
+                        "high": 64
+                    },
+                    "--spec-ngram-simple-size-n": {
+                        "type": "int",
+                        "low": 4,
+                        "high": 16
+                    },
+                    "--spec-ngram-simple-min-hits": {
+                        "type": "int",
+                        "low": 1,
+                        "high": 4
+                    }
                 }
             },
             {
                 "name": "ngram-map-k",
-                "base_flags": { "--spec-type": "ngram-map-k" },
+                "base_flags": {
+                    "--spec-type": "ngram-map-k"
+                },
                 "params": {
-                    "--spec-ngram-map-k-size-m":   { "type": "int", "low": 8, "high": 64 },
-                    "--spec-ngram-map-k-size-n":   { "type": "int", "low": 4, "high": 16 },
-                    "--spec-ngram-map-k-min-hits": { "type": "int", "low": 1, "high": 4 }
+                    "--spec-ngram-map-k-size-m": {
+                        "type": "int",
+                        "low": 8,
+                        "high": 64
+                    },
+                    "--spec-ngram-map-k-size-n": {
+                        "type": "int",
+                        "low": 4,
+                        "high": 16
+                    },
+                    "--spec-ngram-map-k-min-hits": {
+                        "type": "int",
+                        "low": 1,
+                        "high": 4
+                    }
                 }
             },
             {
                 "name": "ngram-map-k4v",
-                "base_flags": { "--spec-type": "ngram-map-k4v" },
+                "base_flags": {
+                    "--spec-type": "ngram-map-k4v"
+                },
                 "params": {
-                    "--spec-ngram-map-k4v-size-m":   { "type": "int", "low": 8, "high": 64 },
-                    "--spec-ngram-map-k4v-size-n":   { "type": "int", "low": 4, "high": 16 },
-                    "--spec-ngram-map-k4v-min-hits": { "type": "int", "low": 1, "high": 4 }
+                    "--spec-ngram-map-k4v-size-m": {
+                        "type": "int",
+                        "low": 8,
+                        "high": 64
+                    },
+                    "--spec-ngram-map-k4v-size-n": {
+                        "type": "int",
+                        "low": 4,
+                        "high": 16
+                    },
+                    "--spec-ngram-map-k4v-min-hits": {
+                        "type": "int",
+                        "low": 1,
+                        "high": 4
+                    }
                 }
             },
             {
                 "name": "ngram-mod",
-                "base_flags": { "--spec-type": "ngram-mod" },
+                "base_flags": {
+                    "--spec-type": "ngram-mod"
+                },
                 "params": {
-                    "--spec-ngram-mod-n-max":   { "type": "int", "low": 16, "high": 96 },
-                    "--spec-ngram-mod-n-min":   { "type": "int", "low": 8,  "high": 64 },
-                    "--spec-ngram-mod-n-match": { "type": "int", "low": 4,  "high": 48 }
+                    "--spec-ngram-mod-n-max": {
+                        "type": "int",
+                        "low": 16,
+                        "high": 96
+                    },
+                    "--spec-ngram-mod-n-min": {
+                        "type": "int",
+                        "low": 8,
+                        "high": 64
+                    },
+                    "--spec-ngram-mod-n-match": {
+                        "type": "int",
+                        "low": 4,
+                        "high": 48
+                    }
                 }
             }
         ]
     },
-
     "prompt_file": "tests/prompts/qwen3_8_27b_v1.txt,tests/prompts/qwen3_8_27b_v2.txt",
     "ntg": 4096,
-
     "objective": {
         "prompt_tokens": 32768,
         "output_tokens": 4096,
@@ -91,14 +147,13 @@
         "min_gen_tokens": 512,
         "max_pp_extrapolation_ratio": 1.25
     },
-
     "n_trials": 100,
     "seed": null,
-
     "load_timeout": 900,
     "request_timeout": 3600,
-
     "min_free_vram_gib": 28,
     "stop_production": true,
-    "production_containers": ["llama-cuda"]
+    "production_containers": [
+        "llama-cuda"
+    ]
 }

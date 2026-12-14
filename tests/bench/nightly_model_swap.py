@@ -35,12 +35,43 @@ NIGHTLY_LOGDIR = (REPO_ROOT / "tests" / "results" /
                   "llama-server-optuna-bench" / "nightly")
 
 
+def held_study_done(hold_rel: str) -> int:
+    '''Return the COMPLETE trial count of the held study (the study the
+    nightly config currently points at).'''
+    hold_cfg_path = (REPO_ROOT / hold_rel).resolve()
+    hold_cfg = json.loads(hold_cfg_path.read_text())
+    # same DB location the bench tool itself uses
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from llama_server_optuna_bench import default_db_path
+    db_path = Path(hold_cfg.get("storage",
+                                str(default_db_path(hold_cfg))))
+    if not db_path.is_file():
+        return 0
+    import sqlite3
+    db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        (n,) = db.execute(
+            "SELECT COUNT(*) FROM trials WHERE state = 'COMPLETE'"
+        ).fetchone()
+    finally:
+        db.close()
+    return n
+
+
 def main() -> int:
-    if len(sys.argv) != 3:
-        print(__doc__, file=sys.stderr)
-        return 1
-    cfg_path = Path(sys.argv[1]).expanduser().resolve()
-    new_study_rel = sys.argv[2]
+    args = sys.argv[1:]
+    if args and args[0] == "--hold":
+        if len(args) != 4:
+            print(__doc__, file=sys.stderr)
+            return 1
+        hold_rel, cfg_path, new_study_rel = args[1:]
+    else:
+        if len(args) != 2:
+            print(__doc__, file=sys.stderr)
+            return 1
+        hold_rel = None
+        cfg_path, new_study_rel = args
+    cfg_path = Path(cfg_path).expanduser().resolve()
 
     now = datetime.now().astimezone()
     def logline(msg: str) -> None:
@@ -78,6 +109,21 @@ def main() -> int:
         logline(f"no-op: nightly config already points at {new_study_rel} "
                 f"(model={new_study.get('model_name')}); nothing to do")
         return 0
+
+    if hold_rel is not None:
+        if old != hold_rel:
+            logline(f"HOLD no-op: nightly config points at {old!r}, not the "
+                    f"held {hold_rel!r}; not my rotation to perform")
+            return 0
+        done = held_study_done(hold_rel)
+        hold_cfg = json.loads((REPO_ROOT / hold_rel).resolve().read_text())
+        need = int(hold_cfg.get("n_trials", 100))
+        if done < need:
+            logline(f"HOLD: {hold_rel!r} study only {done}/{need} COMPLETE; "
+                    f"keeping it pointed and NOT swapping (will retry next "
+                    f"fire)")
+            return 0
+        logline(f"HOLD released: {hold_rel!r} has {done}/{need} COMPLETE")
 
     backup = cfg_path.with_name(
         f"{cfg_path.name}.bak-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}")

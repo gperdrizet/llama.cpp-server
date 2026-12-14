@@ -104,6 +104,12 @@ them):
     Full offload (the `-1` sentinel, or any value in the config's
     `full_offload_ngl`, e.g. `["999"]`) is NOT pruned — that is production's
     working tensor regime and stays testable; and
+  * `--moe-cache-mib > 0` with `--split-mode tensor` — the MoE cache only
+    sees raw backends; tensor split wraps the CUDA devices in a
+    ggml-backend-meta, so the constructor throws "MoE cache requires a GPU
+    backend" at context init; and
+  * `--moe-cache-mib > 0` with `--n-cpu-moe 0` — nothing to cache (no
+    CPU-resident experts), a no-op that would still spend a full trial; and
   * a spec mode's `n_min` > `n_max` (draft token counts, or ngram-mod's
     min/max) — rejected pre-launch.
 
@@ -427,6 +433,32 @@ def sample_params(trial, config: dict) -> tuple:
             f"--split-mode tensor at partial offload (n-gpu-layers {ngl}) "
             f"crashes in NCCL on this box; full offload is testable")
         raise TrialPrunedError()
+
+    # The MoE cache (v1.1.1+) copies CPU-resident expert weights into a GPU
+    # buffer. Two combos it cannot handle, both observed crashing at context
+    # init: with `--split-mode tensor` the CUDA backends are wrapped in a
+    # ggml-backend-meta, which the cache constructor cannot see through, so it
+    # throws "MoE cache requires a GPU backend" (verified: a tensor-split +
+    # moe-cache launch of Qwen4-35B-A3B on v1.1.1 dies in 11 s); and with
+    # `--n-cpu-moe 0` there are no host expert layers, so the cache has
+    # nothing to cache (groups empty, no bank allocated) — a pure no-op that
+    # would still spend a full trial.
+    mcm = flag_value("--moe-cache-mib")
+    if mcm is not None and str(mcm).strip() not in ("", "0"):
+        if sm is not None and str(sm).strip().lower() == "tensor":
+            trial.set_user_attr(
+                "prune_reason",
+                f"--moe-cache-mib {mcm} with --split-mode tensor is "
+                f"unsupported (meta-wrapped backends hide the GPU from the "
+                f"MoE-cache constructor)")
+            raise TrialPrunedError()
+        ncm = flag_value("--n-cpu-moe")
+        if ncm is not None and str(ncm).strip() == "0":
+            trial.set_user_attr(
+                "prune_reason",
+                f"--moe-cache-mib {mcm} with --n-cpu-moe 0 is a no-op "
+                f"(no CPU-resident experts to cache)")
+            raise TrialPrunedError()
 
     modes = spec_modes(config)
     mode_name = trial.suggest_categorical("spec.mode", [m["name"] for m in modes])

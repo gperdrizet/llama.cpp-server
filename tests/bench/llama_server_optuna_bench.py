@@ -824,17 +824,31 @@ def run_study(config: dict, n_trials: int, seed=None,
             path = write_run_file(output_dir, record)
             std_obj = record.get("objective") or {}
             if std_obj.get("objective_rejected"):
+                # A degenerate objective (fit >4x the measured wall time, or a
+                # truncated generation extrapolated out of shape) would corrupt
+                # the TPE landscape, so the trial is PRUNED and its value never
+                # reaches the sampler. But we do NOT stop the whole study: the
+                # run file (written above) and the rejected/rejected_reasons
+                # attrs below are the durable record of this space-edge case, and
+                # a single bad trial should not abandon the remaining budget for
+                # the night. (Old behavior called study.stop(), which halted the
+                # rest of the run on one degenerate fit.)
                 trial.set_user_attr("rejected", True)
                 trial.set_user_attr(
                     "rejected_reasons",
                     std_obj.get("objective_low_confidence_reasons", []))
-                print(f"    !! DEGENERATE OBJECTIVE: "
+                trial.set_user_attr(
+                    "prune_reason",
+                    "degenerate objective (rejected): "
+                    + "; ".join(
+                        std_obj.get("objective_low_confidence_reasons", [])))
+                print(f"    !! DEGENERATE OBJECTIVE (pruning this trial, "
+                      f"continuing): "
                       f"{' ; '.join(std_obj.get('objective_low_confidence_reasons', []))}\n"
                       f"       objective is far above the measured wall time; "
-                      f"the TPE landscape would be corrupted. STOPPING the "
-                      f"study — fix the harness, then resume with a NEW "
-                      f"study_name.", flush=True)
-                study.stop()
+                      f"its value would corrupt the TPE landscape, so this "
+                      f"trial is pruned and the study continues to the next "
+                      f"trial.", flush=True)
                 raise TrialPrunedError()
             per_prompt.append({"prompt": record["prompt"],
                                "status": record["status"],

@@ -17,6 +17,13 @@ is what this design is based on.
 - 2026-12-23: image build from pinned sources in progress on pyrite (tag `scream-q4e:a12ca01`);
   first converge runs with `inference_engine: llama` (scream deployed, stopped — zero
   behavior change) after `sudo mkdir -p /opt/scream && sudo chown siderealyear:siderealyear /opt/scream`.
+- 2026-12-23: no-change dry run (`--check`) with `inference_engine: llama`: all existing
+  tasks `ok` (llama-cuda, network, presets, chat template); litellm config diff = the one
+  new `Qwen4-35B-A3B` entry only (router will recreate, by design); first-run changes are
+  the new `/opt/scream` files + the scream-q4e container **created, not started** (verified
+  `state: stopped` semantics with a probe container). Two real bugs caught and fixed by
+  the dry run: task names containing `: ` broke YAML parsing, and the builder image was
+  missing `git` (engine toolchain.sh hard-requires it).
 
 Decision owner: gateway-owner. Implementation touches the ansible repo only (new files +
 small edits to `playbooks/deploy_llm_stack.yml` and `inventory/host_vars/pyrite.yml`).

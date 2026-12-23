@@ -127,7 +127,7 @@
     # The container is deployed always (when scream_enabled) but only STARTED when
     # inference_engine: scream; the other engine's container is stopped.
 
-    - name: scream: fetch pinned sources into the build context
+    - name: scream/ fetch pinned sources into the build context
       ansible.builtin.shell: |
         set -e
         mkdir -p /opt/scream/src
@@ -155,7 +155,7 @@
       changed_when: "'updated' in stdout"
       when: scream_enabled | default(false) | bool
 
-    - name: scream: install Dockerfile
+    - name: scream/ install Dockerfile
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/../containers/scream-q4e/Dockerfile"
         dest: /opt/scream/Dockerfile
@@ -163,7 +163,7 @@
       register: scream_dockerfile
       when: scream_enabled | default(false) | bool
 
-    - name: scream: build image when the pinned tag is missing or the Dockerfile changed
+    - name: scream/ build image when the pinned tag is missing or the Dockerfile changed
       ansible.builtin.shell: |
         set -e
         TAG="scream-q4e:{{ scream_pinned_commit | truncate(7, true, '') }}"
@@ -179,7 +179,7 @@
       changed_when: "'built' in stdout"
       when: scream_enabled | default(false) | bool
 
-    - name: scream: install tokenizer into /opt/scream/tokenizer
+    - name: scream/ install tokenizer into /opt/scream/tokenizer
       ansible.builtin.shell: |
         set -e
         if [ -f /opt/scream/tokenizer/.installed-from ] \
@@ -195,14 +195,14 @@
       changed_when: "'copied' in stdout"
       when: scream_enabled | default(false) | bool
 
-    - name: scream: ensure data directory
+    - name: scream/ ensure data directory
       ansible.builtin.file:
         path: /opt/scream/data
         state: directory
         mode: '0755'
       when: scream_enabled | default(false) | bool
 
-    - name: scream: template the run profile
+    - name: scream/ template the run profile
       ansible.builtin.template:
         src: "{{ playbook_dir }}/../templates/scream_profile.json.j2"
         dest: /opt/scream/data/profile.json
@@ -210,12 +210,12 @@
       register: scream_profile
       when: scream_enabled | default(false) | bool
 
-    - name: scream: preflight - kernel command line (iommu state)
+    - name: scream/ preflight - kernel command line (iommu state)
       ansible.builtin.shell: cat /proc/cmdline | grep -o 'iommu=[a-z]*' || true
       register: scream_cmdline
       when: scream_enabled | default(false) | bool
 
-    - name: scream: preflight warning (iommu=pt present)
+    - name: scream/ preflight warning (iommu=pt present)
       ansible.builtin.debug:
         msg: >-
           iommu=pt is in the kernel command line. The validated trial ran WITHOUT it,
@@ -254,7 +254,7 @@
 
       when: scream_enabled | default(false) | bool
 
-    - name: scream: verify engine loaded and it completes a real request
+    - name: scream/ verify engine loaded and it completes a real request
       ansible.builtin.shell: |
         set -e
         # Host-side vantage: the container IP on llm-network is reachable from the host.

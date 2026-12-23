@@ -14,7 +14,10 @@ is what this design is based on.
   with the llama-cuda exclusion via `inference_engine`, real-completion verification),
   `inference_engine`/`scream_*` flags + `Qwen4-35B-A3B` litellm entry in
   `inventory/host_vars/pyrite.yml`.
-- 2026-12-23: image build from pinned sources in progress on pyrite (tag `scream-q4e:a12ca01`);
+- 2026-12-23: image `scream-q4e:a12ca01` built from pinned sources and verified
+  (both binaries present with zero missing libs — vision's `libcuda.so.1` is the driver
+  stub injected at runtime, confirmed resolved with `--gpus all` on the host; venv
+  imports ok, numpy 2.5.3; both P100s visible from the image);
   first converge runs with `inference_engine: llama` (scream deployed, stopped — zero
   behavior change) after `sudo mkdir -p /opt/scream && sudo chown siderealyear:siderealyear /opt/scream`.
 - 2026-12-23: no-change dry run (`--check`) with `inference_engine: llama`: all existing

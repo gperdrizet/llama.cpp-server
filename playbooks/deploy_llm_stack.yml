@@ -152,7 +152,8 @@
         fetch scream-p100 https://github.com/Megla123/Scream-P100 {{ scream_pinned_commit }}
         fetch strata      https://github.com/Niko1221/Strata {{ strata_pinned_commit }} v0.2.9
         fetch llama       https://github.com/ggml-org/llama.cpp.git {{ llama_pinned_commit }}
-      changed_when: "'updated' in stdout"
+      register: scream_fetch
+      changed_when: "'updated' in scream_fetch.stdout"
       when: scream_enabled | default(false) | bool
 
     - name: scream/ install Dockerfile
@@ -173,10 +174,11 @@
         else
           [ "$REBUILD" = "True" ] && echo "Dockerfile changed: rebuilding"
           echo "building $TAG (first time ~20-40 min)"
-          docker build -f /opt/scream/Dockerfile -t "$TAG" /opt/scream/src
+          docker build -f /opt/scream/Dockerfile -t "$TAG" /opt/scream
           echo "built: $TAG"
         fi
-      changed_when: "'built' in stdout"
+      register: scream_build
+      changed_when: "'built' in scream_build.stdout"
       when: scream_enabled | default(false) | bool
 
     - name: scream/ install tokenizer into /opt/scream/tokenizer
@@ -192,7 +194,8 @@
           echo "{{ scream_tokenizer_src }}" > /opt/scream/tokenizer/.installed-from
           echo copied
         fi
-      changed_when: "'copied' in stdout"
+      register: scream_tok
+      changed_when: "'copied' in scream_tok.stdout"
       when: scream_enabled | default(false) | bool
 
     - name: scream/ ensure data directory

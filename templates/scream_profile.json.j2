@@ -1,0 +1,57 @@
+{#-
+  scream-q4e run profile, templated to /opt/scream/data/profile.json (mounted into the
+  container as /data/profile.json). Container layout (see containers/scream-q4e/Dockerfile):
+    /opt/scream    Scream-P100 repo (run.sh, engine-q4e/build/q4e, engine/data/*)
+    /opt/strata    Strata v0.2.9 (serve/server.py, .venv, build-vision/bin/strata-vision)
+    /models        {{ host_models_dir }}/UD-Q4_K_XL (ro bind mount)
+    /tokenizer     tokenizer dir (ro bind mount)
+    /data          this profile + logs/ (rw bind mount)
+  Base = the validated 2026-12-23 pyrite trial profile
+  (/mnt/fast_scratch/scream-q4e-trial/profile.json), paths remapped.
+  Q4E_XCHG=host is MANDATORY while the kernel boots without iommu=pt (PHB P2P path is
+  broken; the 2026-12-23 Xid 31/154 incident). Do not remove without re-reading
+  tests/scream-q4e-trial/RUNBOOK.md (hardened step 2) and results/2026-12-23-*.md.
+-#}
+{
+  "tokenizer": "/tokenizer",
+  "model_name": "qwen4-35b-a3b-ud-q4_k_xl",
+  "family": "qwen4",
+  "port": 8080,
+  "gpu": "0,1",
+  "drafting": "mtp",
+  "lib_dirs": [],
+  "exe": "/opt/scream/engine-q4e/build/q4e",
+  "cwd": "/opt/scream/engine-q4e",
+  "log": "/data/logs/q4e.log",
+  "vision": {
+    "exe": "/opt/strata/build-vision/bin/strata-vision",
+    "mmproj": "/models/mmproj-F16.gguf",
+    "model": "/models/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+    "gpu": false,
+    "max_tokens": 1024,
+    "cuda_device": 0
+  },
+  "args": [
+    "--native",
+    "/models/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+    "--mtp", "nextn",
+    "--draft-vocab", "/opt/scream/engine/data/draft_vocab_sl.bin",
+    "--max-context", "{{ scream_max_context | string }}",
+    "--spec", "2",
+    "--lookup", "15",
+    "--conversation-cache-mib", "0",
+    "--batch", "4",
+    "--vision"
+  ],
+  "env": {
+    "Q4E_XCHG": "host",
+    "Q4E_SLOT_CTX": "32768,8192",
+    "Q4E_KV_KEEP_TIER_MIB": "1400",
+    "Q4E_KV_MIN_CACHE": "20480",
+    "Q4E_PF_HCSPLIT": "1",
+    "Q4E_PF_TSKIP": "1",
+    "Q4E_PF_GDNSIDE": "2",
+    "Q4E_SELR": "2",
+    "Q4E_PF_QSA2": "1"
+  }
+}

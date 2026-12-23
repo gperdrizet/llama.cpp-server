@@ -73,7 +73,10 @@
     - name: Start llama.cpp container
       community.docker.docker_container:
         name: llama-cuda
-        state: started
+        # One engine at a time: llama holds ~28 GB of the 32 GB total VRAM; scream-q4e
+        # wants ~31 GB of the same cards. inference_engine: scream in host_vars stops
+        # llama-cuda and starts scream-q4e instead (see the SCREAM section below).
+        state: "{{ 'started' if inference_engine | default('llama') != 'scream' else 'stopped' }}"
         image: "{{ llama_docker_image }}" # Get image from host_vars machine config file
         restart_policy: unless-stopped    # Always restart container
         shm_size: '2GB'                   # Ingests a dedicated shared memory buffer
@@ -113,6 +116,166 @@
           - "--models-max"
           - "{{ models_max | string }}"
 
+
+    #=========================================#
+    # --- SCREAM (q4e) ENGINE DEPLOYMENT -----
+    #=========================================
+    # Alternative engine for the two P100s: Scream-P100's q4e serving Qwen4-35B-A3B.
+    # Image: containers/scream-q4e/Dockerfile (pinned sources, validated 2026-12-23
+    # trial — tests/scream-q4e-trial/DEPLOY.md, RUNBOOK.md, README.md).
+    # Model weights and tokenizer are bind mounts, not image contents.
+    # The container is deployed always (when scream_enabled) but only STARTED when
+    # inference_engine: scream; the other engine's container is stopped.
+
+    - name: scream: fetch pinned sources into the build context
+      ansible.builtin.shell: |
+        set -e
+        mkdir -p /opt/scream/src
+        fetch() {  # NAME REPO SHA [BRANCH]
+          D=/opt/scream/src/$1
+          if [ -f "$D.sha" ] && [ "$(cat "$D.sha")" = "$3" ] && [ -d "$D" ]; then
+            echo "$1 unchanged"
+            return
+          fi
+          rm -rf "$D"
+          if [ -n "${4:-}" ]; then
+            git clone -q --depth 1 --branch "$4" "$2" "$D"
+          else
+            git clone -q --no-checkout "$2" "$D"
+            git -C "$D" fetch -q --depth 1 origin "$3"
+            git -C "$D" -c advice.detachedHead=false checkout -q FETCH_HEAD
+          fi
+          rm -rf "$D/.git"
+          echo "$3" > "$D.sha"
+          echo "$1 updated"
+        }
+        fetch scream-p100 https://github.com/Megla123/Scream-P100 {{ scream_pinned_commit }}
+        fetch strata      https://github.com/Niko1221/Strata {{ strata_pinned_commit }} v0.2.9
+        fetch llama       https://github.com/ggml-org/llama.cpp.git {{ llama_pinned_commit }}
+      changed_when: "'updated' in stdout"
+      when: scream_enabled | default(false) | bool
+
+    - name: scream: install Dockerfile
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../containers/scream-q4e/Dockerfile"
+        dest: /opt/scream/Dockerfile
+        mode: '0644'
+      register: scream_dockerfile
+      when: scream_enabled | default(false) | bool
+
+    - name: scream: build image when the pinned tag is missing or the Dockerfile changed
+      ansible.builtin.shell: |
+        set -e
+        TAG="scream-q4e:{{ scream_pinned_commit | truncate(7, true, '') }}"
+        REBUILD="{{ scream_dockerfile.changed | default(false) }}"
+        if [ "$REBUILD" != "True" ] && docker image inspect "$TAG" >/dev/null 2>&1; then
+          echo "image present: $TAG"
+        else
+          [ "$REBUILD" = "True" ] && echo "Dockerfile changed: rebuilding"
+          echo "building $TAG (first time ~20-40 min)"
+          docker build -f /opt/scream/Dockerfile -t "$TAG" /opt/scream/src
+          echo "built: $TAG"
+        fi
+      changed_when: "'built' in stdout"
+      when: scream_enabled | default(false) | bool
+
+    - name: scream: install tokenizer into /opt/scream/tokenizer
+      ansible.builtin.shell: |
+        set -e
+        if [ -f /opt/scream/tokenizer/.installed-from ] \
+           && [ "$(cat /opt/scream/tokenizer/.installed-from)" = "{{ scream_tokenizer_src }}" ] \
+           && [ -f /opt/scream/tokenizer/tokenizer.json ]; then
+          echo unchanged
+        else
+          mkdir -p /opt/scream/tokenizer
+          cp -a {{ scream_tokenizer_src }}/. /opt/scream/tokenizer/
+          echo "{{ scream_tokenizer_src }}" > /opt/scream/tokenizer/.installed-from
+          echo copied
+        fi
+      changed_when: "'copied' in stdout"
+      when: scream_enabled | default(false) | bool
+
+    - name: scream: ensure data directory
+      ansible.builtin.file:
+        path: /opt/scream/data
+        state: directory
+        mode: '0755'
+      when: scream_enabled | default(false) | bool
+
+    - name: scream: template the run profile
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../templates/scream_profile.json.j2"
+        dest: /opt/scream/data/profile.json
+        mode: '0644'
+      register: scream_profile
+      when: scream_enabled | default(false) | bool
+
+    - name: scream: preflight - kernel command line (iommu state)
+      ansible.builtin.shell: cat /proc/cmdline | grep -o 'iommu=[a-z]*' || true
+      register: scream_cmdline
+      when: scream_enabled | default(false) | bool
+
+    - name: scream: preflight warning (iommu=pt present)
+      ansible.builtin.debug:
+        msg: >-
+          iommu=pt is in the kernel command line. The validated trial ran WITHOUT it,
+          with Q4E_XCHG=host. Do not change Q4E_XCHG in templates/scream_profile.json.j2
+          without re-reading tests/scream-q4e-trial/RUNBOOK.md (hardened step 2, phase 2)
+          and re-validating — the 2026-12-23 P2P run poisoned the driver (Xid 31/154).
+      when:
+        - scream_enabled | default(false) | bool
+        - scream_cmdline.stdout is defined
+        - "'iommu=pt' in scream_cmdline.stdout"
+
+    - name: Start scream-q4e container (only when scream is the active engine)
+      community.docker.docker_container:
+        name: scream-q4e
+        state: "{{ 'started' if inference_engine | default('llama') == 'scream' else 'stopped' }}"
+        image: "scream-q4e:{{ scream_pinned_commit | truncate(7, true, '') }}"
+        restart_policy: unless-stopped
+        shm_size: '2GB'
+        ipc_mode: host
+        networks: [{name: llm-network}]
+
+        # q4e page-locks ~40 GiB of host RAM once loaded
+        ulimits:
+          - "memlock:-1:-1"
+          - "as:-1:-1"
+
+        volumes:
+          - "{{ host_models_dir }}/UD-Q4_K_XL:/models:ro"
+          - "/opt/scream/tokenizer:/tokenizer:ro"
+          - "/opt/scream/data:/data"
+
+        device_requests:
+          - driver: nvidia
+            count: -1
+            capabilities: [['gpu']]
+
+      when: scream_enabled | default(false) | bool
+
+    - name: scream: verify engine loaded and it completes a real request
+      ansible.builtin.shell: |
+        set -e
+        # Host-side vantage: the container IP on llm-network is reachable from the host.
+        IP=$(docker inspect -f '{{(index .NetworkSettings.Networks "llm-network").IPAddress}}' scream-q4e)
+        loaded=false
+        for i in $(seq 1 60); do
+          loaded=$(curl -s -m 10 "http://$IP:8080/health" \
+            | python3 -c 'import json, sys; d = json.load(sys.stdin); print(str(d.get("loaded", False)).lower())' 2>/dev/null || echo false)
+          [ "$loaded" = "true" ] && break
+          sleep 15
+        done
+        [ "$loaded" = "true" ] || { echo "scream-q4e: engine did not report loaded=true within 15 min (check /opt/scream/data/logs/q4e.log)"; exit 1; }
+        # A REAL completion: the 2026-12-23 incident proved shallow checks can be green
+        # while the driver is dead. The engine loads in ~3 min cold; give it 2 min to answer.
+        RESP=$(curl -s -m 150 -X POST "http://$IP:8080/v1/chat/completions" \
+          -H 'Content-Type: application/json' \
+          -d '{"model":"qwen4","messages":[{"role":"user","content":"Reply with the single word: ok"}],"max_tokens":8}')
+        echo "$RESP" | python3 -c 'import json, sys; d = json.load(sys.stdin); msg = (d["choices"][0]["message"]["content"] or "").strip(); assert msg, "empty completion"; print("scream-q4e verified: " + msg[:80])'
+      when:
+        - scream_enabled | default(false) | bool
+        - inference_engine | default('llama') == 'scream'
 
     #=========================================#
     # --- LITELLM DOCKER DEPLOYMENT ----------#

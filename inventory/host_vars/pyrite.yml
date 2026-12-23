@@ -8,6 +8,18 @@ has_custom_template: true                         # Load custom chat template
 template_file_src: "qwen_chat.jinja"              # Patched chat template for Qwen3+ models
 llama_docker_image: "ghcr.io/ggml-org/llama.cpp:server-cuda-v1.1.0"  # pinned: first release with inkling2_loop + DSpark (#32694/#32218); floating tag may lag
 
+# Scream (q4e) engine — alternative engine for the two P100s. llama holds ~28 GB and
+# q4e wants ~31 GB of the same 32 GB total: the containers are exclusive, and
+# inference_engine picks which one may hold the GPUs (the other is deployed, stopped).
+# Flip inference_engine + re-run the playbook to switch (~4-5 min engine-down window).
+scream_enabled: true
+inference_engine: llama    # llama | scream
+scream_pinned_commit: a12ca01790c3176618a7e6858b3c08edcbede786
+strata_pinned_commit: c62d5e3a15b40ea51c96aae9e8d36928965f53ab
+llama_pinned_commit: 3cf03257f219afbe7334045ff7c6a06ac68c627d    # vision's ggml + gguf-py (setup.sh's pin)
+scream_max_context: 786432
+scream_tokenizer_src: "/mnt/fast_scratch/scream-q4e-trial/prep/tokenizer"
+
 # The master routing directory LiteLLM will use to direct requests
 managed_models:
 
@@ -16,6 +28,11 @@ managed_models:
   - { name: "Dark-Qwen3.8-27B",     url: "http://llama-cuda:8080/v1" }
   - { name: "Qwen3.8-Flash-Next",   url: "http://llama-cuda:8080/v1" }
   - { name: "Qwen3-Coder-Next",     url: "http://llama-cuda:8080/v1" }
+
+  # Local Scream (q4e) engine: a DIFFERENT model (Qwen4-35B-A3B) served by the
+  # scream-q4e container. Down while inference_engine: llama (container stopped;
+  # requests fail fast with the stack's num_retries: 0 / cooldown_time: 0).
+  - { name: "Qwen4-35B-A3B",        url: "http://scream-q4e:8080/v1" }
 
   # Remote models running on ethics-gradient (LAN route; 10.1.10.51 is its
   # current DHCP lease — pin a reservation on the router for permanence)

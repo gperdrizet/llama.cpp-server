@@ -1,8 +1,9 @@
 # DEPLOY.md — containerized q4e (Scream-P100) in the ansible stack
 
-Status: **plan approved 2026-12-23 by gateway-owner; being implemented.** Supersedes the
-manual RUNBOOK for production service; the trial evidence (README.md status log, results/)
-is what this design is based on.
+Status: **implemented and staged on pyrite 2026-12-23** (image built, safe converge clean,
+`scream-q4e` created-not-started, litellm config on disk). Switch is owner-run — see §9.
+Supersedes the manual RUNBOOK for production service; the trial evidence (README.md status
+log, results/) is what this design is based on.
 
 ## Implementation log
 
@@ -193,3 +194,69 @@ scream_q4e_xchg: host           # mandatory while no iommu=pt; do not change cas
 - No pulling of the trial's Scream-P100 clone; the playbook clones fresh at the pin.
 - No model changes: same UD-Q4_K_XL shards, same profile env block as the validated trial.
 - No published host ports for scream-q4e (bridge-internal, like llama-cuda).
+
+## 9. Manual engine-switch SOP (owner-run, works with the agent offline)
+
+The playbook does the whole switch in one run: stopping `llama-cuda` and starting
+`scream-q4e` are both tasks in `deploy_llm_stack.yml`, and the run only reports success
+after the engine reports `loaded=true` **and** completes a real chat request (up to a 15 min
+load budget). If the run fails midway, nothing else needs fixing — re-run the same command.
+
+### Switch llama → scream (pyrite, as siderealyear)
+
+```bash
+cd ~/llama.cpp
+# 1. Flip the active engine
+sed -i 's/^inference_engine:.*/inference_engine: scream/' inventory/host_vars/pyrite.yml
+# 2. Converge: llama-cuda stops, scream-q4e starts, waits for load + real completion (~4-6 min)
+.venv/bin/ansible-playbook -i inventory/hosts.ini playbooks/deploy_llm_stack.yml --limit pyrite
+# 3. (ONLY the first time / when litellm config changed) load the new config:
+docker restart litellm-router   # ~5 s routing blip
+```
+
+> **PENDING AS OF 2026-12-23 18:1x:** step 3 has NOT been run yet. `/opt/litellm/config.json`
+> already contains `Qwen4-35B-A3B`, but the running router still serves the old model list.
+> Do step 3 once (any time, including during the switch window) or `Qwen4-35B-A3B` will 404
+> at `:8502` even while the engine is healthy.
+
+Then in chat: `/model promptly/Qwen4-35B-A3B` (the catalog entry was added to
+`openclaw.json` on 2026-12-23; provider-model changes hot-apply, no gateway restart —
+backup at `~/.openclaw/openclaw.json.bak-2026-12-23-pre-qwen4`).
+
+### Switch scream → llama (rollback — identical shape)
+
+```bash
+cd ~/llama.cpp
+sed -i 's/^inference_engine:.*/inference_engine: llama/' inventory/host_vars/pyrite.yml
+.venv/bin/ansible-playbook -i inventory/hosts.ini playbooks/deploy_llm_stack.yml --limit pyrite
+```
+
+No litellm restart needed for a plain rollback (config is unchanged by the flip); the
+catalog entry can stay — it just fails fast while scream is down.
+
+### Watch/verify during or after a switch
+
+```bash
+docker ps --format '{{.Names}}\t{{.Status}}'          # exactly one of llama-cuda/scream-q4e Up
+less +F /opt/scream/data/logs/q4e.log                 # engine load trace (~197 s warm)
+# progress of the converge itself (llama stopped early, scream started later):
+curl -s http://localhost:8502/v1/models               # router's view (after its restart)
+docker logs --tail 50 llama-cuda                      # why it stopped / shutdown trace
+```
+
+### If the converge reports "engine did not report loaded=true within 15 min"
+
+1. `tail -100 /opt/scream/data/logs/q4e.log` — load failure detail.
+2. `nvidia-smi` — if you see Xid errors (31/154) or the GPUs in a poisoned state
+   (`CUDA_ERROR_UNKNOWN` from any cuda app), the fix is a host **reboot** (container
+   restart does NOT clear Xid 154 — see results/2026-12-23-q4e-p2p-iommu-cuda-failure.md).
+   `Q4E_XCHG=host` in the profile is what prevents this; never set `Q4E_P2P_PROBE/CHECK=0`.
+3. Quick manual start to isolate playbook-vs-engine problems:
+   `docker start scream-q4e && tail -f /opt/scream/data/logs/q4e.log`
+
+### Nightly bench note while scream is active
+
+The 23:30 optuna nightly bench stops `llama-cuda` to bench; with scream active llama-cuda
+is already stopped and the bench's "production not running" condition should make it skip
+(logged, not an error). Verify the skip on the first scream-active night:
+`cat ~/llama.cpp/tests/results/llama-server-optuna-bench/nightly/$(date +%F).status.json`.

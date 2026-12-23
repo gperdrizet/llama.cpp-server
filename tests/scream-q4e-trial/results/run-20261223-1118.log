@@ -1,0 +1,22 @@
+nohup: ignoring input
+run.sh: Strata's server on http://127.0.0.1:8210 with /mnt/fast_scratch/scream-q4e-trial/profile.json (the engine loads in about 5 minutes)
+loading the vision encoder ...
+loading the model (the first start takes a minute or two) ...
+[strata] layer split across GPUs [0, 1] (auto)
+[strata] starting the engine: reading the model's weights ...
+Traceback (most recent call last):
+  File "/mnt/fast_scratch/scream-q4e-trial/strata-v0.2.9/serve/server.py", line 9609, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/mnt/fast_scratch/scream-q4e-trial/strata-v0.2.9/serve/server.py", line 9297, in main
+    engine = StrataEngine(exe, engine_args(cfg) + (effort_end or []), cwd=cfg.get("cwd"), log=cfg.get("log"),
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/fast_scratch/scream-q4e-trial/strata-v0.2.9/serve/server.py", line 1152, in __init__
+    raise EngineDied(why + (f" (see {log})" if log else "") + note +
+EngineDied: the engine exited before it was ready (see /mnt/fast_scratch/scream-q4e-trial/logs/q4e.log)
+the engine process ended: exit code 1
+the engine log's last lines:
+  [strata] 2026-12-23 11:18:44 engine started: /home/siderealyear/llama.cpp/tests/scream-q4e-trial/Scream-P100/engine-q4e/build/q4e --serve --native /mnt/fast_scratch/llama-models/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf --mtp nextn --draft-vocab /home/siderealyear/llama.cpp/tests/scream-q4e-trial/Scream-P100/engine/data/draft_vocab_sl.bin --max-context 786432 --spec 2 --lookup 15 --conversation-cache-mib 0 --batch 4 --vision --layer-split auto
+  q4e: P2P check (a child process, 0.7 s): a test copy between the cards came back as zeros (with an Intel IOMMU translating DMA, iommu=pt on the kernel command line usually fixes P2P)
+  q4e: token and PLE tables in own memory (11.8 GB) in 1.3 s
+  q4e serve: cuda: unknown error at cudaSetDevice(k.dev)

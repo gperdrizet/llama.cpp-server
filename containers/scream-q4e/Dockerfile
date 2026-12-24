@@ -19,7 +19,7 @@ FROM nvidia/cuda:12.8.0-devel-ubuntu24.04 AS builder
 ARG JOBS=6
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates cmake ninja-build \
+        ca-certificates git cmake ninja-build \
         build-essential g++-13 gcc-13 \
         python3 python3-venv python3-pip \
     && rm -rf /var/lib/apt/lists/*
@@ -27,6 +27,12 @@ WORKDIR /build
 COPY src/scream-p100/ /build/scream/
 COPY src/strata/      /build/strata/
 COPY src/llama/       /build/llama/
+
+# Qwen4-35B-A3B "teach-in" (Scream-P100/setup.sh, --model qwen4_35b): patches Strata's server
+# (Qwen4 chat template/effort/parser/logit_bias/batch wait) and tools/vision/gguf_meta.h
+# (qwen4 -> qwen35 pre-tokenizer). MUST run before building strata-vision; without it the
+# encoder dies with "unknown pre-tokenizer type: 'qwen4'".
+RUN python3 /build/scream/engine-q35/serve_qwen4.py /build/strata
 
 # q4e engine: nvcc 12.8 + g++-13 (toolchain.sh picks by toolkit version, same as the
 # validated host build), BENCH off (no bench binary in prod). python3 is present so the

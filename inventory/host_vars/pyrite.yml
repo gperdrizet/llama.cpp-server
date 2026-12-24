@@ -8,12 +8,14 @@ has_custom_template: true                         # Load custom chat template
 template_file_src: "qwen_chat.jinja"              # Patched chat template for Qwen3+ models
 llama_docker_image: "ghcr.io/ggml-org/llama.cpp:server-cuda-v1.1.0"  # pinned: first release with inkling2_loop + DSpark (#32694/#32218); floating tag may lag
 
-# Scream (q4e) engine — alternative engine for the two P100s. llama holds ~28 GB and
-# q4e wants ~31 GB of the same 32 GB total: the containers are exclusive, and
-# inference_engine picks which one may hold the GPUs (the other is deployed, stopped).
-# Flip inference_engine + re-run the playbook to switch (~4-5 min engine-down window).
+# Scream (q4e) engine — the ACTIVE engine for the two P100s as of 2026-12-23.
+# llama-cuda is sunset (owner decision 2026-12-23): the container stays as an
+# artifact, stopped, and is no longer monitored or routed to. llama holds ~28 GB
+# and q4e wants ~31 GB of the same 32 GB total, so the containers remain
+# mutually exclusive — if llama.cpp is ever revived, flip inference_engine back
+# and re-run the playbook (~4-5 min engine-down window).
 scream_enabled: true
-inference_engine: llama    # llama | scream
+inference_engine: scream
 scream_pinned_commit: a12ca01790c3176618a7e6858b3c08edcbede786
 strata_pinned_commit: c62d5e3a15b40ea51c96aae9e8d36928965f53ab
 llama_pinned_commit: 3cf03257f219afbe7334045ff7c6a06ac68c627d    # vision's ggml + gguf-py (setup.sh's pin)

@@ -198,11 +198,14 @@
       changed_when: "'copied' in scream_tok.stdout"
       when: scream_enabled | default(false) | bool
 
-    - name: scream/ ensure data directory
+    - name: scream/ ensure data and log directories
       ansible.builtin.file:
-        path: /opt/scream/data
+        path: "{{ item }}"
         state: directory
         mode: '0755'
+      loop:
+        - /opt/scream/data
+        - /opt/scream/data/logs
       when: scream_enabled | default(false) | bool
 
     - name: scream/ template the run profile
@@ -239,6 +242,16 @@
         shm_size: '2GB'
         ipc_mode: host
         networks: [{name: llm-network}]
+        # LiteLLM reaches Strata as http://scream-q4e:8080/v1; without this Strata's
+        # DNS-rebinding Host check refuses the request (403 "Host 'scream-q4e:8080' is not allowed").
+        env:
+          STRATA_ALLOWED_HOSTS: scream-q4e
+        # Engine metrics for the central Prometheus (gatekeeper scrapes
+        # 100.64.0.2:8081/metrics/prometheus). Tailnet-only bind, same policy as
+        # the LiteLLM metrics port: no auth on the endpoint, never 0.0.0.0.
+        # Strata's Host check passes IP-address Hosts, so no config change needed.
+        ports:
+          - "100.64.0.2:8081:8080"
 
         # q4e page-locks ~40 GiB of host RAM once loaded
         ulimits:
@@ -261,7 +274,7 @@
       ansible.builtin.shell: |
         set -e
         # Host-side vantage: the container IP on llm-network is reachable from the host.
-        IP=$(docker inspect -f '{{(index .NetworkSettings.Networks "llm-network").IPAddress}}' scream-q4e)
+        IP=$(docker inspect -f '{% raw %}{{(index .NetworkSettings.Networks "llm-network").IPAddress}}{% endraw %}' scream-q4e)
         loaded=false
         for i in $(seq 1 60); do
           loaded=$(curl -s -m 10 "http://$IP:8080/health" \
@@ -274,7 +287,7 @@
         # while the driver is dead. The engine loads in ~3 min cold; give it 2 min to answer.
         RESP=$(curl -s -m 150 -X POST "http://$IP:8080/v1/chat/completions" \
           -H 'Content-Type: application/json' \
-          -d '{"model":"qwen4","messages":[{"role":"user","content":"Reply with the single word: ok"}],"max_tokens":8}')
+          -d '{"model":"qwen4","messages":[{"role":"user","content":"Reply with the single word: ok"}],"max_tokens":16,"reasoning_effort":"off"}')
         echo "$RESP" | python3 -c 'import json, sys; d = json.load(sys.stdin); msg = (d["choices"][0]["message"]["content"] or "").strip(); assert msg, "empty completion"; print("scream-q4e verified: " + msg[:80])'
       when:
         - scream_enabled | default(false) | bool

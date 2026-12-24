@@ -1,0 +1,592 @@
+{
+ "tool": "llama-server-optuna-bench",
+ "study": "Qwen3.8-Flash-Next-optuna",
+ "trial": 2,
+ "run": 1,
+ "prompt": "qwen3_8_27b_v1.txt",
+ "params": {
+  "quant": "UD-Q4_K_XL",
+  "--flash-attn": "on",
+  "--split-mode": "layer",
+  "--cache-type-k": "q4_0",
+  "--cache-type-v": "q4_0",
+  "--batch-size": "2048",
+  "--ubatch-size": "1024",
+  "--threads": "12",
+  "--threads-batch": "18",
+  "--mmproj": "/models/Qwen3.8-Flash-Next-mmproj-F16.gguf"
+ },
+ "spec_mode": "ngram-simple",
+ "spec_flags": {
+  "--spec-type": "ngram-simple",
+  "--spec-ngram-simple-size-m": 55,
+  "--spec-ngram-simple-size-n": 14,
+  "--spec-ngram-simple-min-hits": 4
+ },
+ "model_file": "Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
+ "cell": {
+  "--ctx-size": "131072",
+  "--device": "CUDA0,CUDA1",
+  "--n-gpu-layers": "-1",
+  "--main-gpu": "0",
+  "--cpu-moe": "on",
+  "--load-mode": "mlock",
+  "--flash-attn": "on",
+  "--split-mode": "layer",
+  "--cache-type-k": "q4_0",
+  "--cache-type-v": "q4_0",
+  "--batch-size": "2048",
+  "--ubatch-size": "1024",
+  "--threads": "12",
+  "--threads-batch": "18",
+  "--mmproj": "/models/Qwen3.8-Flash-Next-mmproj-F16.gguf"
+ },
+ "ntg": 4096,
+ "status": "ok",
+ "timestamp": "2026-12-13T06:13:49.276480+00:00",
+ "points": [
+  {
+   "n_tokens_cum": 2048,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 50.53,
+   "t_seg_s": 50.53,
+   "tps_cum": 40.53,
+   "tps_seg": 40.53
+  },
+  {
+   "n_tokens_cum": 4096,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 68.66,
+   "t_seg_s": 18.13,
+   "tps_cum": 59.656,
+   "tps_seg": 112.962
+  },
+  {
+   "n_tokens_cum": 6144,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 87.46,
+   "t_seg_s": 18.8,
+   "tps_cum": 70.249,
+   "tps_seg": 108.936
+  },
+  {
+   "n_tokens_cum": 8192,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 106.33,
+   "t_seg_s": 18.87,
+   "tps_cum": 77.043,
+   "tps_seg": 108.532
+  },
+  {
+   "n_tokens_cum": 10240,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 125.24,
+   "t_seg_s": 18.91,
+   "tps_cum": 81.763,
+   "tps_seg": 108.302
+  },
+  {
+   "n_tokens_cum": 12288,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 142.87,
+   "t_seg_s": 17.63,
+   "tps_cum": 86.008,
+   "tps_seg": 116.166
+  },
+  {
+   "n_tokens_cum": 14336,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 162.41,
+   "t_seg_s": 19.54,
+   "tps_cum": 88.27,
+   "tps_seg": 104.811
+  },
+  {
+   "n_tokens_cum": 16384,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 182.35,
+   "t_seg_s": 19.94,
+   "tps_cum": 89.849,
+   "tps_seg": 102.708
+  },
+  {
+   "n_tokens_cum": 18432,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 202.92,
+   "t_seg_s": 20.57,
+   "tps_cum": 90.834,
+   "tps_seg": 99.562
+  },
+  {
+   "n_tokens_cum": 20480,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 223.68,
+   "t_seg_s": 20.76,
+   "tps_cum": 91.559,
+   "tps_seg": 98.651
+  },
+  {
+   "n_tokens_cum": 22528,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 243.61,
+   "t_seg_s": 19.93,
+   "tps_cum": 92.476,
+   "tps_seg": 102.76
+  },
+  {
+   "n_tokens_cum": 24576,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 264.42,
+   "t_seg_s": 20.81,
+   "tps_cum": 92.943,
+   "tps_seg": 98.414
+  },
+  {
+   "n_tokens_cum": 26624,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 285.94,
+   "t_seg_s": 21.52,
+   "tps_cum": 93.11,
+   "tps_seg": 95.167
+  },
+  {
+   "n_tokens_cum": 28672,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 306.69,
+   "t_seg_s": 20.75,
+   "tps_cum": 93.489,
+   "tps_seg": 98.699
+  },
+  {
+   "n_tokens_cum": 30720,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 328.32,
+   "t_seg_s": 21.63,
+   "tps_cum": 93.567,
+   "tps_seg": 94.683
+  },
+  {
+   "n_tokens_cum": 32768,
+   "n_tokens_seg": 2048,
+   "t_cum_s": 350.06,
+   "t_seg_s": 21.74,
+   "tps_cum": 93.607,
+   "tps_seg": 94.204
+  },
+  {
+   "n_tokens_cum": 34532,
+   "n_tokens_seg": 1764,
+   "t_cum_s": 369.67,
+   "t_seg_s": 19.61,
+   "tps_cum": 93.413,
+   "tps_seg": 89.954
+  },
+  {
+   "n_tokens_cum": 35556,
+   "n_tokens_seg": 1024,
+   "t_cum_s": 381.25,
+   "t_seg_s": 11.58,
+   "tps_cum": 93.262,
+   "tps_seg": 88.428
+  }
+ ],
+ "prompt_eval": {
+  "n_tokens": 35560,
+  "t_ms": 381700.59,
+  "ms_per_tok": 10.73,
+  "tps": 93.16
+ },
+ "gen_eval": {
+  "n_tokens": 42,
+  "t_ms": 12578.65,
+  "ms_per_tok": 306.8,
+  "tps": 3.26
+ },
+ "response": {
+  "prompt_tokens": 35560,
+  "completion_tokens": 42,
+  "finish_reason": "stop",
+  "wall_request_s": 394.341,
+  "timings": {
+   "cache_n": 0,
+   "prompt_n": 35560,
+   "prompt_ms": 381700.594,
+   "prompt_per_token_ms": 10.733987457817772,
+   "prompt_per_second": 93.1620242644946,
+   "predicted_n": 42,
+   "predicted_ms": 12578.652,
+   "predicted_per_token_ms": 306.79639024390247,
+   "predicted_per_second": 3.259490762603179,
+   "draft_n": 110,
+   "draft_n_accepted": 24
+  },
+  "gen_curve": [
+   [
+    1,
+    0.001
+   ],
+   [
+    2,
+    3807.018
+   ],
+   [
+    3,
+    3807.018
+   ],
+   [
+    4,
+    3807.018
+   ],
+   [
+    5,
+    3807.018
+   ],
+   [
+    6,
+    3807.018
+   ],
+   [
+    7,
+    6396.522
+   ],
+   [
+    8,
+    6541.655
+   ],
+   [
+    9,
+    6675.208
+   ],
+   [
+    10,
+    6809.215
+   ],
+   [
+    11,
+    6938.338
+   ],
+   [
+    12,
+    7056.061
+   ],
+   [
+    13,
+    7172.485
+   ],
+   [
+    14,
+    7285.377
+   ],
+   [
+    15,
+    7390.961
+   ],
+   [
+    16,
+    7498.741
+   ],
+   [
+    17,
+    7602.941
+   ],
+   [
+    18,
+    7711.046
+   ],
+   [
+    19,
+    7820.831
+   ],
+   [
+    20,
+    7926.996
+   ],
+   [
+    21,
+    12578.652
+   ],
+   [
+    22,
+    12578.652
+   ],
+   [
+    23,
+    12578.652
+   ],
+   [
+    24,
+    12578.652
+   ],
+   [
+    25,
+    12578.652
+   ],
+   [
+    26,
+    12578.652
+   ],
+   [
+    27,
+    12578.652
+   ],
+   [
+    28,
+    12578.652
+   ],
+   [
+    29,
+    12578.652
+   ],
+   [
+    30,
+    12578.652
+   ],
+   [
+    31,
+    12578.652
+   ],
+   [
+    32,
+    12578.652
+   ],
+   [
+    33,
+    12578.652
+   ],
+   [
+    34,
+    12578.652
+   ],
+   [
+    35,
+    12578.652
+   ],
+   [
+    36,
+    12578.652
+   ],
+   [
+    37,
+    12578.652
+   ],
+   [
+    38,
+    12578.652
+   ],
+   [
+    39,
+    12578.652
+   ],
+   [
+    40,
+    12578.652
+   ],
+   [
+    41,
+    12578.652
+   ],
+   [
+    42,
+    12578.652
+   ]
+  ],
+  "stream_chunks": 43
+ },
+ "gen_curve": [
+  [
+   1,
+   0.001
+  ],
+  [
+   2,
+   3807.018
+  ],
+  [
+   3,
+   3807.018
+  ],
+  [
+   4,
+   3807.018
+  ],
+  [
+   5,
+   3807.018
+  ],
+  [
+   6,
+   3807.018
+  ],
+  [
+   7,
+   6396.522
+  ],
+  [
+   8,
+   6541.655
+  ],
+  [
+   9,
+   6675.208
+  ],
+  [
+   10,
+   6809.215
+  ],
+  [
+   11,
+   6938.338
+  ],
+  [
+   12,
+   7056.061
+  ],
+  [
+   13,
+   7172.485
+  ],
+  [
+   14,
+   7285.377
+  ],
+  [
+   15,
+   7390.961
+  ],
+  [
+   16,
+   7498.741
+  ],
+  [
+   17,
+   7602.941
+  ],
+  [
+   18,
+   7711.046
+  ],
+  [
+   19,
+   7820.831
+  ],
+  [
+   20,
+   7926.996
+  ],
+  [
+   21,
+   12578.652
+  ],
+  [
+   22,
+   12578.652
+  ],
+  [
+   23,
+   12578.652
+  ],
+  [
+   24,
+   12578.652
+  ],
+  [
+   25,
+   12578.652
+  ],
+  [
+   26,
+   12578.652
+  ],
+  [
+   27,
+   12578.652
+  ],
+  [
+   28,
+   12578.652
+  ],
+  [
+   29,
+   12578.652
+  ],
+  [
+   30,
+   12578.652
+  ],
+  [
+   31,
+   12578.652
+  ],
+  [
+   32,
+   12578.652
+  ],
+  [
+   33,
+   12578.652
+  ],
+  [
+   34,
+   12578.652
+  ],
+  [
+   35,
+   12578.652
+  ],
+  [
+   36,
+   12578.652
+  ],
+  [
+   37,
+   12578.652
+  ],
+  [
+   38,
+   12578.652
+  ],
+  [
+   39,
+   12578.652
+  ],
+  [
+   40,
+   12578.652
+  ],
+  [
+   41,
+   12578.652
+  ],
+  [
+   42,
+   12578.652
+  ]
+ ],
+ "wall_objective_s": 394.341,
+ "objective": {
+  "objective_mode": "linear-midpoint",
+  "objective_s": null,
+  "objective_rejected": true,
+  "objective_low_confidence": true,
+  "objective_low_confidence_reasons": [
+   "stream fit deviates from observed decode step (657 vs 307 ms/tok at ctx 35560); using the linear-midpoint estimate",
+   "no usable per-token generation curve; used the context-midpoint extrapolation",
+   "only 42 generated tokens (< 512); extrapolating to 4096",
+   "generation ended early (finish_reason=stop)",
+   "degenerate fit: objective 1579s is >4x the observed wall time 394s"
+  ],
+  "objective_ref_prompt_tokens": 32768,
+  "objective_ref_gen_tokens": 4096,
+  "objective_pp_s": 350.06,
+  "objective_gen_s": 1229.3196,
+  "objective_pp_extrapolated": false,
+  "objective_gen_observed_tokens": 42,
+  "objective_gen_fit_steps": 0,
+  "objective_gen_fit_a_ms": null,
+  "objective_gen_fit_b_ms_per_ctx": null,
+  "objective_gen_scale": 0.9785,
+  "finish_reason": "stop"
+ },
+ "objective_s": null,
+ "objective_low_confidence": true
+}

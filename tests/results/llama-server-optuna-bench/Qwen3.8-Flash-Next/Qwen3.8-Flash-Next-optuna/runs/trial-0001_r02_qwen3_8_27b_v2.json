@@ -1,0 +1,54 @@
+{
+ "tool": "llama-server-optuna-bench",
+ "study": "Qwen3.8-Flash-Next-optuna",
+ "trial": 1,
+ "run": 2,
+ "prompt": "qwen3_8_27b_v2.txt",
+ "params": {
+  "quant": "UD-Q4_K_XL",
+  "--flash-attn": "on",
+  "--split-mode": "layer",
+  "--cache-type-k": "q8_0",
+  "--cache-type-v": "q8_0",
+  "--batch-size": "8192",
+  "--ubatch-size": "4096",
+  "--threads": "18",
+  "--threads-batch": "18",
+  "--mmproj": "__none__"
+ },
+ "spec_mode": "mtp-shared",
+ "spec_flags": {
+  "--model-draft": "/models/Qwen3.8-Flash-Next-shared-mtp-Q4_K_M.gguf",
+  "--spec-type": "draft-mtp",
+  "--spec-draft-n-max": 1
+ },
+ "model_file": "Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
+ "cell": {
+  "--ctx-size": "131072",
+  "--device": "CUDA0,CUDA1",
+  "--n-gpu-layers": "-1",
+  "--main-gpu": "0",
+  "--cpu-moe": "on",
+  "--load-mode": "mlock",
+  "--flash-attn": "on",
+  "--split-mode": "layer",
+  "--cache-type-k": "q8_0",
+  "--cache-type-v": "q8_0",
+  "--batch-size": "8192",
+  "--ubatch-size": "4096",
+  "--threads": "18",
+  "--threads-batch": "18",
+  "--mmproj": "__none__"
+ },
+ "ntg": 4096,
+ "status": "error",
+ "timestamp": "2026-12-13T06:05:02.987282+00:00",
+ "error": "model did not finish loading within load_timeout (or the server exited early)",
+ "objective_s": null,
+ "server_log_tail": "warn: LLAMA_ARG_PORT environment variable is set, but will be overwritten by command line argument --port\n0.00.135.852 I srv  llama_server: initializing ...\n0.00.135.869 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)\n0.00.136.097 I srv  init_listene: The UI is disabled\n0.00.136.101 I srv  init_listene: Use --ui/--no-ui (or deprecated --webui/--no-webui) to enable/disable\n0.00.136.231 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)\n0.00.138.675 I srv    load_model: loading model '/models/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf'\n0.01.275.965 E llama_model_load: error loading model: check_tensor_dims: tensor 'token_embd.weight' not found\n0.01.275.981 E llama_model_load_from_file_impl: failed to load model\n0.01.276.035 W operator(): failed to measure the memory of the extra model, fitting without it: failed to load model\n0.37.163.041 W warning: failed to mlock 3821158400-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.049 W warning: failed to mlock 3617587200-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.052 W warning: failed to mlock 4037017600-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.055 W warning: failed to mlock 4089446400-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.062 W warning: failed to mlock 4246732800-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.081 W warning: failed to mlock 4246732800-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.086 W warning: failed to mlock 4089446400-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.089 W warning: failed to mlock 4246732800-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.093 W warning: failed to mlock 4246732800-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.096 W warning: failed to mlock 4089446400-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.099 W warning: failed to mlock 4246732800-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.101 W warning: failed to mlock 3617587200-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.104 W warning: failed to mlock 4037017600-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.107 W warning: failed to mlock 4089446400-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.109 W warning: failed to mlock 4246732800-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.112 W warning: failed to mlock 4246732800-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.116 W warning: failed to mlock 4089446400-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.119 W warning: failed to mlock 4246732800-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.37.163.122 W warning: failed to mlock 4141875200-byte buffer (after previously locking 0 bytes): Cannot allocate memory\nTry increasing RLIMIT_MEMLOCK ('ulimit -l' as root).\n0.52.488.316 I cmn          init: llama threadpool init, n_threads = 18\n1.58.547.644 I common_speculative_init_result: loading draft model '/models/Qwen3.8-Flash-Next-shared-mtp-Q4_K_M.gguf'\n1.58.879.962 E llama_model_load: error loading model: check_tensor_dims: tensor 'token_embd.weight' not found\n1.58.879.973 E llama_model_load_from_file_impl: failed to load model\n1.58.879.986 E common_speculative_init_result: failed to load draft model, '/models/Qwen3.8-Flash-Next-shared-mtp-Q4_K_M.gguf'\n1.58.880.008 E srv    load_model: failed to load draft model, '/models/Qwen3.8-Flash-Next-shared-mtp-Q4_K_M.gguf'\n1.58.880.039 I srv    operator(): operator(): cleaning up before exit...\n1.58.880.902 E srv  server_run_i: exiting due to model loading error\n",
+ "error_lines": [
+  "llama_model_load: error loading model: check_tensor_dims: tensor 'token_embd.weight' not found",
+  "llama_model_load_from_file_impl: failed to load model",
+  "llama_model_load: error loading model: check_tensor_dims: tensor 'token_embd.weight' not found"
+ ]
+}

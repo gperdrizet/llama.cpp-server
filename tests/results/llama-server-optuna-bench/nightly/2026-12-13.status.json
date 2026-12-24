@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-13",
+  "study_config": "Qwen3.8-Flash-Next-optuna",
+  "log": "/home/siderealyear/llama.cpp/tests/results/llama-server-optuna-bench/nightly/2026-12-13.log",
+  "ended_at": "2026-12-13T01:13:49.946603-05:00",
+  "skipped": false,
+  "exit_code": 0,
+  "deadline": "2026-12-13T04:00",
+  "n_trials_before": 1,
+  "n_trials_after": 3,
+  "production_restored": true
+}

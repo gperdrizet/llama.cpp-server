@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-11",
+  "study_config": "Inkling-2-Mini-optuna",
+  "log": "/home/siderealyear/llama.cpp/tests/results/llama-server-optuna-bench/nightly/2026-12-11.log",
+  "ended_at": "2026-12-11T04:12:18.032262-05:00",
+  "skipped": false,
+  "exit_code": 0,
+  "deadline": "2026-12-11T04:00",
+  "n_trials_before": 55,
+  "n_trials_after": 62,
+  "production_restored": true
+}

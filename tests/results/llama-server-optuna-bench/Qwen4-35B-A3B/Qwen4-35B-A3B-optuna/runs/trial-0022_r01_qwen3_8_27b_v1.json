@@ -1,0 +1,57 @@
+{
+ "tool": "llama-server-optuna-bench",
+ "study": "Qwen4-35B-A3B-optuna",
+ "trial": 22,
+ "run": 1,
+ "prompt": "qwen3_8_27b_v1.txt",
+ "params": {
+  "quant": "UD-Q4_K_M",
+  "--cache-type-k": "q8_0",
+  "--cache-type-v": "q4_0",
+  "--batch-size": "8192",
+  "--ubatch-size": "2048",
+  "--threads": "18",
+  "--threads-batch": "18",
+  "--mmproj": "__none__",
+  "--moe-cache-mib": "8192"
+ },
+ "spec_mode": "mtp",
+ "spec_flags": {
+  "--spec-type": "draft-mtp",
+  "--spec-draft-n-max": 3
+ },
+ "model_file": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+ "cell": {
+  "--ctx-size": "1048576",
+  "--device": "CUDA0,CUDA1",
+  "--n-gpu-layers": "-1",
+  "--main-gpu": "0",
+  "--load-mode": "mmap",
+  "--lazy-mode": "on",
+  "--override-tensor": "per_layer_token_embd=CPU",
+  "--chat-template-file": "/chat_templates/qwen_chat.jinja",
+  "--chat-template-kwargs": "{\"enable_thinking\": false}",
+  "--flash-attn": "on",
+  "--split-mode": "layer",
+  "--n-cpu-moe": "41",
+  "--cache-type-k": "q8_0",
+  "--cache-type-v": "q4_0",
+  "--batch-size": "8192",
+  "--ubatch-size": "2048",
+  "--threads": "18",
+  "--threads-batch": "18",
+  "--mmproj": "__none__",
+  "--moe-cache-mib": "8192"
+ },
+ "ntg": 4096,
+ "status": "error",
+ "timestamp": "2026-12-16T06:46:32.941683+00:00",
+ "error": "model did not finish loading within load_timeout (or the server exited early)",
+ "objective_s": null,
+ "server_log_tail": "warn: LLAMA_ARG_PORT environment variable is set, but will be overwritten by command line argument --port\n0.00.148.857 W Setting 'enable_thinking' via --chat-template-kwargs is deprecated. Use --reasoning on / --reasoning off instead.\n0.00.152.650 I srv  llama_server: initializing ...\n0.00.152.673 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)\n0.00.152.881 I srv  init_listene: The UI is disabled\n0.00.152.885 I srv  init_listene: Use --ui/--no-ui (or deprecated --webui/--no-webui) to enable/disable\n0.00.153.020 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)\n0.00.155.457 I srv    load_model: loading model '/models/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf'\n0.01.851.864 W common_fit_params: failed to fit params to free device memory: model_params::tensor_buft_overrides already set by user, abort\n0.02.140.199 W llama_model_loader: tensor overrides to CPU are used with mmap enabled - consider using --load-mode none for better performance\n0.04.747.653 E ggml_backend_cuda_buffer_type_alloc_buffer: allocating 7647.95 MiB on device 0: cudaMalloc failed: out of memory\n0.04.747.663 E ggml_gallocr_reserve_n_impl: failed to allocate CUDA0 buffer of size 8019460736\n0.04.747.664 E graph_reserve: failed to allocate compute buffers\n0.04.822.700 E llama_init_from_model: failed to initialize the context: failed to allocate compute pp buffers\n0.04.822.708 E cmn  common_init_: failed to create context with model '/models/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf'\n0.04.822.717 E cmn  common_init_: failed to create context with model '/models/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf'\n0.04.822.721 E srv    load_model: failed to create_context with model '/models/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf'\n0.04.822.738 I srv    operator(): operator(): cleaning up before exit...\n0.04.823.539 E srv  server_run_i: exiting due to model loading error\n",
+ "error_lines": [
+  "ggml_backend_cuda_buffer_type_alloc_buffer: allocating 7647.95 MiB on device 0: cudaMalloc failed: out of memory",
+  "ggml_gallocr_reserve_n_impl: failed to allocate CUDA0 buffer of size 8019460736",
+  "graph_reserve: failed to allocate compute buffers"
+ ]
+}

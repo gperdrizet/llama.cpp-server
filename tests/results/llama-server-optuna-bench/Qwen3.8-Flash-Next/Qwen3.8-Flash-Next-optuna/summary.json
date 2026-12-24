@@ -1,0 +1,22 @@
+{
+  "tool": "llama-server-optuna-bench",
+  "study": "Qwen3.8-Flash-Next-optuna",
+  "db": "/home/siderealyear/llama.cpp/tests/results/llama-server-optuna-bench/Qwen3.8-Flash-Next/Qwen3.8-Flash-Next-optuna.db",
+  "output_dir": "/home/siderealyear/llama.cpp/tests/results/llama-server-optuna-bench/Qwen3.8-Flash-Next",
+  "n_trials": 3,
+  "n_complete": 0,
+  "n_pruned": 3,
+  "n_failed": 0,
+  "n_low_confidence": 0,
+  "objective_version": "standardized-v1.1",
+  "objective_config": {
+    "prompt_tokens": 32768,
+    "output_tokens": 4096,
+    "gen_fit_tail_steps": 64,
+    "gen_fit_min_steps": 16,
+    "min_gen_tokens": 512,
+    "max_pp_extrapolation_ratio": 1.25
+  },
+  "timestamp": "2026-12-13T06:13:49.325721+00:00",
+  "best": null
+}

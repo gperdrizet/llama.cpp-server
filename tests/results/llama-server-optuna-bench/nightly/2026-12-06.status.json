@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-06",
+  "study_config": "Inkling-2-Mini-optuna",
+  "log": "/home/siderealyear/llama.cpp/tests/results/llama-server-optuna-bench/nightly/2026-12-06.log",
+  "ended_at": "2026-12-06T01:00:18.687758-05:00",
+  "skipped": true,
+  "reason": "production container(s) not running: {'llama-cuda': 'exited'} \u2014 someone may be on the GPU or the node is in a bad state; leaving it alone"
+}

@@ -1,0 +1,66 @@
+{
+  "tool": "llama-server-optuna-bench",
+  "study": "Inkling-2-Mini-optuna",
+  "db": "/home/siderealyear/llama.cpp/tests/results/llama-server-optuna-bench/Inkling-2-Mini/Inkling-2-Mini-optuna.db",
+  "output_dir": "/home/siderealyear/llama.cpp/tests/results/llama-server-optuna-bench/Inkling-2-Mini",
+  "n_trials": 62,
+  "n_complete": 44,
+  "n_pruned": 18,
+  "n_failed": 0,
+  "n_low_confidence": 15,
+  "objective_version": "standardized-v1.1",
+  "objective_config": {
+    "prompt_tokens": 32768,
+    "output_tokens": 4096,
+    "gen_fit_tail_steps": 64,
+    "gen_fit_min_steps": 16,
+    "min_gen_tokens": 512,
+    "max_pp_extrapolation_ratio": 1.25
+  },
+  "timestamp": "2026-12-11T09:12:17.346853+00:00",
+  "best": {
+    "trial": 42,
+    "value_s": 592.02255,
+    "params": {
+      "quant": "UD-Q4_K_XL",
+      "--flash-attn": "on",
+      "--split-mode": "layer",
+      "--cache-type-k": "q4_0",
+      "--cache-type-v": "q8_0",
+      "--batch-size": "512",
+      "--ubatch-size": "128",
+      "--threads": "24",
+      "--threads-batch": "24",
+      "spec.mode": "ngram-simple",
+      "spec:--spec-ngram-simple-size-m": 19,
+      "spec:--spec-ngram-simple-size-n": 5,
+      "spec:--spec-ngram-simple-min-hits": 1
+    },
+    "spec_mode": "ngram-simple",
+    "per_prompt": [
+      {
+        "prompt": "qwen3_8_27b_v1.txt",
+        "status": "ok",
+        "objective_s": 558.1168,
+        "objective_mode": "stream-fit",
+        "objective_low_confidence": false,
+        "wall_objective_s": 706.551,
+        "error": null,
+        "error_lines": null,
+        "file": "/home/siderealyear/llama.cpp/tests/results/llama-server-optuna-bench/Inkling-2-Mini/Inkling-2-Mini-optuna/runs/trial-0042_r01_qwen3_8_27b_v1.json"
+      },
+      {
+        "prompt": "qwen3_8_27b_v2.txt",
+        "status": "ok",
+        "objective_s": 625.9283,
+        "objective_mode": "stream-fit",
+        "objective_low_confidence": false,
+        "wall_objective_s": 868.52,
+        "error": null,
+        "error_lines": null,
+        "file": "/home/siderealyear/llama.cpp/tests/results/llama-server-optuna-bench/Inkling-2-Mini/Inkling-2-Mini-optuna/runs/trial-0042_r02_qwen3_8_27b_v2.json"
+      }
+    ],
+    "low_confidence_prompts": []
+  }
+}

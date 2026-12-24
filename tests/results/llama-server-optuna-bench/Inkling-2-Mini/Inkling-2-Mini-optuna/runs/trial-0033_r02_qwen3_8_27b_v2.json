@@ -1,0 +1,52 @@
+{
+ "tool": "llama-server-optuna-bench",
+ "study": "Inkling-2-Mini-optuna",
+ "trial": 33,
+ "run": 2,
+ "prompt": "qwen3_8_27b_v2.txt",
+ "params": {
+  "quant": "UD-Q4_K_XL",
+  "--flash-attn": "on",
+  "--split-mode": "layer",
+  "--cache-type-k": "q4_0",
+  "--cache-type-v": "q4_0",
+  "--batch-size": "1024",
+  "--ubatch-size": "256",
+  "--threads": "24",
+  "--threads-batch": "24"
+ },
+ "spec_mode": "ngram-simple",
+ "spec_flags": {
+  "--spec-type": "ngram-simple",
+  "--spec-ngram-simple-size-m": 28,
+  "--spec-ngram-simple-size-n": 5,
+  "--spec-ngram-simple-min-hits": 1
+ },
+ "model_file": "Inkling-2-Mini-UD-Q4_K_XL.gguf",
+ "cell": {
+  "--ctx-size": "131072",
+  "--device": "CUDA0,CUDA1",
+  "--n-gpu-layers": "-1",
+  "--main-gpu": "0",
+  "--mmproj": "/models/Inkling-2-Mini-mmproj-F16.gguf",
+  "--flash-attn": "on",
+  "--split-mode": "layer",
+  "--cache-type-k": "q4_0",
+  "--cache-type-v": "q4_0",
+  "--batch-size": "1024",
+  "--ubatch-size": "256",
+  "--threads": "24",
+  "--threads-batch": "24"
+ },
+ "ntg": 4096,
+ "status": "error",
+ "timestamp": "2026-12-08T07:54:45.386646+00:00",
+ "error": "generation stream did not complete: finish_reason=None completion_tokens=8 stream_chunks=8 wall=490.8s -- the server likely died mid-stream (see server_log); refusing to mark the launch ok",
+ "objective_s": null,
+ "server_log_tail": " special_eos_id is not in special_eog_ids - the tokenizer config may be incorrect\n0.11.349.719 W llama_model_loader: tensor overrides to CPU are used with mmap enabled - consider using --load-mode none for better performance\n0.15.492.211 I cmn          init: llama threadpool init, n_threads = 24\n1.10.505.658 I srv    load_model: loaded multimodal model, '/models/Inkling-2-Mini-mmproj-F16.gguf'\n1.10.699.007 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 131072, kv_unified = 'false'\n1.10.706.898 W srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)\n1.10.706.977 I srv  server_run_i: model loaded\n1.10.707.440 I srv  server_on_li: listening on http://0.0.0.0:8080\n1.11.187.382 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1\n1.11.187.508 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0\n1.49.638.182 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   1024, progress = 0.03, t =  38.45 s / 26.63 tokens per second\n1.58.919.762 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   2048, progress = 0.06, t =  47.73 s / 42.91 tokens per second\n2.08.441.809 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   3072, progress = 0.09, t =  57.25 s / 53.66 tokens per second\n2.18.171.223 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   4096, progress = 0.11, t =  66.98 s / 61.15 tokens per second\n2.28.136.333 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   5120, progress = 0.14, t =  76.95 s / 66.54 tokens per second\n2.38.354.606 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   6144, progress = 0.17, t =  87.17 s / 70.49 tokens per second\n2.48.822.900 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   7168, progress = 0.20, t =  97.64 s / 73.42 tokens per second\n2.59.530.207 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   8192, progress = 0.23, t = 108.34 s / 75.61 tokens per second\n3.10.449.537 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   9216, progress = 0.26, t = 119.26 s / 77.28 tokens per second\n3.21.613.458 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  10240, progress = 0.28, t = 130.43 s / 78.51 tokens per second\n3.33.002.005 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  11264, progress = 0.31, t = 141.81 s / 79.43 tokens per second\n3.44.686.274 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  12288, progress = 0.34, t = 153.50 s / 80.05 tokens per second\n3.56.514.552 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  13312, progress = 0.37, t = 165.33 s / 80.52 tokens per second\n4.08.578.117 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  14336, progress = 0.40, t = 177.39 s / 80.82 tokens per second\n4.20.833.260 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  15360, progress = 0.43, t = 189.65 s / 80.99 tokens per second\n4.33.325.617 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  16384, progress = 0.46, t = 202.14 s / 81.05 tokens per second\n4.46.105.597 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  17408, progress = 0.48, t = 214.92 s / 81.00 tokens per second\n4.59.117.803 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  18432, progress = 0.51, t = 227.93 s / 80.87 tokens per second\n5.12.356.370 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  19456, progress = 0.54, t = 241.17 s / 80.67 tokens per second\n5.25.797.148 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  20480, progress = 0.57, t = 254.61 s / 80.44 tokens per second\n5.39.495.021 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  21504, progress = 0.60, t = 268.31 s / 80.15 tokens per second\n5.53.387.412 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  22528, progress = 0.63, t = 282.20 s / 79.83 tokens per second\n6.07.511.771 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  23552, progress = 0.65, t = 296.32 s / 79.48 tokens per second\n6.21.861.044 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  24576, progress = 0.68, t = 310.67 s / 79.11 tokens per second\n6.36.440.164 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  25600, progress = 0.71, t = 325.25 s / 78.71 tokens per second\n6.51.257.309 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  26624, progress = 0.74, t = 340.07 s / 78.29 tokens per second\n7.06.306.757 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  27648, progress = 0.77, t = 355.12 s / 77.86 tokens per second\n7.21.498.990 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  28672, progress = 0.80, t = 370.31 s / 77.43 tokens per second\n7.37.011.495 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  29696, progress = 0.83, t = 385.82 s / 76.97 tokens per second\n7.52.753.254 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  30720, progress = 0.85, t = 401.57 s / 76.50 tokens per second\n8.08.738.320 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  31744, progress = 0.88, t = 417.55 s / 76.02 tokens per second\n8.25.007.083 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  32768, progress = 0.91, t = 433.82 s / 75.53 tokens per second\n8.41.472.419 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  33792, progress = 0.94, t = 450.28 s / 75.05 tokens per second\n8.58.143.461 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  34816, progress = 0.97, t = 466.96 s / 74.56 tokens per second\n9.13.631.766 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  35726, progress = 0.99, t = 482.44 s / 74.05 tokens per second\n9.17.922.343 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  35982, progress = 1.00, t = 486.73 s / 73.93 tokens per second\n/app/ggml/src/ggml-cuda/ggml-cuda.cu:119: CUDA error\n9.19.914.537 E CUDA error: out of memory\n9.19.914.552 E   current device: 1, in function alloc at /app/ggml/src/ggml-cuda/ggml-cuda.cu:729\n9.19.914.553 E   cuMemCreate(&handle, reserve_size, &prop, 0)\nlibggml-base.so.1(+0x18426)[0x7484f5814426]\nlibggml-base.so.1(+0x188aa)[0x7484f58148aa]\nlibggml-base.so.1(ggml_abort+0x15b)[0x7484f5814a8b]\n/app/libggml-cuda.so(_Z15ggml_cuda_errorPKcS0_S0_iS0_+0xb5)[0x7484e31fa995]\n/app/libggml-cuda.so(_ZN18ggml_cuda_pool_vmm5allocEmPm+0x591)[0x7484e321c1c1]\n/app/libggml-cuda.so(+0x34e823)[0x7484e3207823]\n/app/libggml-cuda.so(+0x35f026)[0x7484e3218026]\nlibggml-base.so.1(ggml_backend_sched_graph_compute_async+0x79c)[0x7484f5835eac]\nlibllama.so.1(_ZN13llama_context13graph_computeEP11ggml_cgraphb+0x10d)[0x7484f5b799cd]\nlibllama.so.1(_ZN13llama_context14process_ubatchERK12llama_ubatch14llm_graph_typeP22llama_memory_context_iR11ggml_status+0x11b)[0x7484f5b7d0db]\nlibllama.so.1(_ZN13llama_context6decodeERK15llama_batch_ext+0x7ca)[0x7484f5b875fa]\nlibllama-server-impl.so(_ZNSt17_Function_handlerIFvvEZN19server_context_impl6decodeERiiEUlvE_E9_M_invokeERKSt9_Any_data+0x52)[0x7484f6cfbb32]\nlibllama-server-impl.so(_ZN12server_queue14yield_to_queueEOSt8functionIFvvEE+0xa6)[0x7484f6c9c3a6]\nlibllama-server-impl.so(_ZN19server_context_impl6decodeERii+0x193)[0x7484f6d16293]\nlibllama-server-impl.so(_ZN19server_context_impl12update_slotsEv+0x56e)[0x7484f6d17f1e]\nlibllama-server-impl.so(_ZN12server_queue10start_loopEl+0x125)[0x7484f6c9cf35]\nlibllama-server-impl.so(+0x119506)[0x7484f6c31506]\nlibllama-server-impl.so(_Z12llama_serveriPPc+0x1200)[0x7484f6c32c20]\n/lib/x86_64-linux-gnu/libc.so.6(+0x2a1ca)[0x7484f667d1ca]\n/lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x8b)[0x7484f667d28b]\n/app/llama-server(+0x1355)[0x64cfc30dd355]\n",
+ "error_lines": [
+  "CUDA error: out of memory",
+  "current device: 1, in function alloc at /app/ggml/src/ggml-cuda/ggml-cuda.cu:729",
+  "cuMemCreate(&handle, reserve_size, &prop, 0)"
+ ]
+}

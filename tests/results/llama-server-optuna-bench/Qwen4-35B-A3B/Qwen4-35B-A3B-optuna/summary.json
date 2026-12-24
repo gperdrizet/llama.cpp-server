@@ -1,0 +1,63 @@
+{
+  "tool": "llama-server-optuna-bench",
+  "study": "Qwen4-35B-A3B-optuna",
+  "db": "/home/siderealyear/llama.cpp/tests/results/llama-server-optuna-bench/Qwen4-35B-A3B/Qwen4-35B-A3B-optuna.db",
+  "output_dir": "/home/siderealyear/llama.cpp/tests/results/llama-server-optuna-bench/Qwen4-35B-A3B",
+  "n_trials": 68,
+  "n_complete": 28,
+  "n_pruned": 40,
+  "n_failed": 0,
+  "n_low_confidence": 25,
+  "objective_version": "standardized-v1.1",
+  "objective_config": {
+    "prompt_tokens": 32768,
+    "output_tokens": 4096,
+    "gen_fit_tail_steps": 64,
+    "gen_fit_min_steps": 16,
+    "min_gen_tokens": 512,
+    "max_pp_extrapolation_ratio": 1.25
+  },
+  "timestamp": "2026-12-19T09:04:49.474713+00:00",
+  "best": {
+    "trial": 50,
+    "value_s": 355.0739,
+    "params": {
+      "quant": "UD-Q4_K_M",
+      "--cache-type-k": "q8_0",
+      "--cache-type-v": "q4_0",
+      "--batch-size": "4096",
+      "--ubatch-size": "2048",
+      "--threads": "18",
+      "--threads-batch": "18",
+      "--mmproj": "__none__",
+      "--moe-cache-mib": "0",
+      "spec.mode": "off"
+    },
+    "spec_mode": "off",
+    "per_prompt": [
+      {
+        "prompt": "qwen3_8_27b_v1.txt",
+        "status": "ok",
+        "objective_s": 265.9789,
+        "objective_mode": "stream-fit",
+        "objective_low_confidence": false,
+        "wall_objective_s": 412.406,
+        "error": null,
+        "error_lines": null,
+        "file": "/home/siderealyear/llama.cpp/tests/results/llama-server-optuna-bench/Qwen4-35B-A3B/Qwen4-35B-A3B-optuna/runs/trial-0050_r01_qwen3_8_27b_v1.json"
+      },
+      {
+        "prompt": "qwen3_8_27b_v2.txt",
+        "status": "ok",
+        "objective_s": 444.1689,
+        "objective_mode": "stream-fit",
+        "objective_low_confidence": false,
+        "wall_objective_s": 365.197,
+        "error": null,
+        "error_lines": null,
+        "file": "/home/siderealyear/llama.cpp/tests/results/llama-server-optuna-bench/Qwen4-35B-A3B/Qwen4-35B-A3B-optuna/runs/trial-0050_r02_qwen3_8_27b_v2.json"
+      }
+    ],
+    "low_confidence_prompts": []
+  }
+}

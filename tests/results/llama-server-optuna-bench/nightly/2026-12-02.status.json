@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-02",
+  "study_config": "Inkling-2-Mini-optuna",
+  "log": "/home/siderealyear/llama.cpp/tests/results/llama-server-optuna-bench/nightly/2026-12-02.log",
+  "ended_at": "2026-12-02T23:30:04.121269-05:00",
+  "skipped": true,
+  "reason": "local time 23:30 is outside start_window [01:00, 02:00)"
+}

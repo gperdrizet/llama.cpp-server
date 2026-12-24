@@ -1,0 +1,59 @@
+{
+ "tool": "llama-server-optuna-bench",
+ "study": "Qwen4-35B-A3B-optuna",
+ "trial": 8,
+ "run": 2,
+ "prompt": "qwen3_8_27b_v2.txt",
+ "params": {
+  "quant": "UD-Q4_K_M",
+  "--cache-type-k": "q8_0",
+  "--cache-type-v": "q4_0",
+  "--batch-size": "8192",
+  "--ubatch-size": "4096",
+  "--threads": "18",
+  "--threads-batch": "12",
+  "--mmproj": "/models/mmproj-F16.gguf",
+  "--moe-cache-mib": "8192"
+ },
+ "spec_mode": "ngram-map-k",
+ "spec_flags": {
+  "--spec-type": "ngram-map-k",
+  "--spec-ngram-map-k-size-m": 16,
+  "--spec-ngram-map-k-size-n": 16,
+  "--spec-ngram-map-k-min-hits": 1
+ },
+ "model_file": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+ "cell": {
+  "--ctx-size": "1048576",
+  "--device": "CUDA0,CUDA1",
+  "--n-gpu-layers": "-1",
+  "--main-gpu": "0",
+  "--load-mode": "mmap",
+  "--lazy-mode": "on",
+  "--override-tensor": "per_layer_token_embd=CPU",
+  "--chat-template-file": "/chat_templates/qwen_chat.jinja",
+  "--chat-template-kwargs": "{\"enable_thinking\": false}",
+  "--flash-attn": "on",
+  "--split-mode": "layer",
+  "--n-cpu-moe": "41",
+  "--cache-type-k": "q8_0",
+  "--cache-type-v": "q4_0",
+  "--batch-size": "8192",
+  "--ubatch-size": "4096",
+  "--threads": "18",
+  "--threads-batch": "12",
+  "--mmproj": "/models/mmproj-F16.gguf",
+  "--moe-cache-mib": "8192"
+ },
+ "ntg": 4096,
+ "status": "error",
+ "timestamp": "2026-12-15T06:18:31.899227+00:00",
+ "error": "model did not finish loading within load_timeout (or the server exited early)",
+ "objective_s": null,
+ "server_log_tail": "warn: LLAMA_ARG_PORT environment variable is set, but will be overwritten by command line argument --port\n0.00.149.064 W Setting 'enable_thinking' via --chat-template-kwargs is deprecated. Use --reasoning on / --reasoning off instead.\n0.00.152.828 I srv  llama_server: initializing ...\n0.00.152.843 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)\n0.00.153.058 I srv  init_listene: The UI is disabled\n0.00.153.061 I srv  init_listene: Use --ui/--no-ui (or deprecated --webui/--no-webui) to enable/disable\n0.00.153.189 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)\n0.00.156.257 I srv    load_model: loading model '/models/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf'\n0.01.260.506 W common_fit_params: failed to fit params to free device memory: model_params::tensor_buft_overrides already set by user, abort\n0.01.545.489 W llama_model_loader: tensor overrides to CPU are used with mmap enabled - consider using --load-mode none for better performance\n0.01.753.429 W model has unused tensor blk.40.hc_attn_norm.weight (size = 32768 bytes) -- ignoring\n0.01.753.439 W model has unused tensor blk.40.hc_attn_up.weight (size = 1441792 bytes) -- ignoring\n0.01.753.471 W model has unused tensor blk.40.hc_attn_down_inject.weight (size = 1464320 bytes) -- ignoring\n0.01.753.565 W model has unused tensor blk.40.hc_ffn_norm.weight (size = 32768 bytes) -- ignoring\n0.01.753.573 W model has unused tensor blk.40.hc_ffn_up.weight (size = 1441792 bytes) -- ignoring\n0.01.753.609 W model has unused tensor blk.40.hc_ffn_down_inject.weight (size = 1464320 bytes) -- ignoring\n0.01.753.737 W model has unused tensor blk.40.attn_q.weight (size = 11534336 bytes) -- ignoring\n0.01.753.769 W model has unused tensor blk.40.attn_k.weight (size = 720896 bytes) -- ignoring\n0.01.753.802 W model has unused tensor blk.40.attn_v.weight (size = 720896 bytes) -- ignoring\n0.01.753.846 W model has unused tensor blk.40.attn_output.weight (size = 5767168 bytes) -- ignoring\n0.01.753.879 W model has unused tensor blk.40.attn_q_norm.weight (size = 1024 bytes) -- ignoring\n0.01.753.886 W model has unused tensor blk.40.attn_k_norm.weight (size = 1024 bytes) -- ignoring\n0.01.753.893 W model has unused tensor blk.40.indexer.q_proj.weight (size = 2097152 bytes) -- ignoring\n0.01.753.932 W model has unused tensor blk.40.indexer.k_proj.weight (size = 524288 bytes) -- ignoring\n0.01.753.966 W model has unused tensor blk.40.indexer.q_norm.weight (size = 512 bytes) -- ignoring\n0.01.753.973 W model has unused tensor blk.40.indexer.k_norm.weight (size = 512 bytes) -- ignoring\n0.01.753.979 W model has unused tensor blk.40.ffn_gate_inp.weight (size = 2097152 bytes) -- ignoring\n0.01.754.010 W model has unused tensor blk.40.ffn_down_exps.weight (size = 184549376 bytes) -- ignoring\n0.01.754.073 W model has unused tensor blk.40.ffn_gate_exps.weight (size = 184549376 bytes) -- ignoring\n0.01.754.106 W model has unused tensor blk.40.ffn_up_exps.weight (size = 184549376 bytes) -- ignoring\n0.01.754.142 W model has unused tensor blk.40.ffn_gate_inp_shexp.weight (size = 8192 bytes) -- ignoring\n0.01.754.176 W model has unused tensor blk.40.ffn_gate_shexp.weight (size = 720896 bytes) -- ignoring\n0.01.754.209 W model has unused tensor blk.40.ffn_up_shexp.weight (size = 720896 bytes) -- ignoring\n0.01.754.242 W model has unused tensor blk.40.ffn_down_shexp.weight (size = 720896 bytes) -- ignoring\n0.01.754.275 W model has unused tensor blk.40.nextn.eh_proj.weight (size = 5767168 bytes) -- ignoring\n0.01.754.309 W model has unused tensor blk.40.nextn.enorm.weight (size = 8192 bytes) -- ignoring\n0.01.754.318 W model has unused tensor blk.40.nextn.hnorm.weight (size = 32768 bytes) -- ignoring\n0.01.754.324 W model has unused tensor blk.40.nextn.hc_head_norm.weight (size = 32768 bytes) -- ignoring\n0.01.754.330 W model has unused tensor blk.40.nextn.hc_head_down.weight (size = 1441792 bytes) -- ignoring\n0.01.754.362 W model has unused tensor blk.40.nextn.hc_head_up.weight (size = 1441792 bytes) -- ignoring\n0.03.976.426 E ggml_backend_cuda_buffer_type_alloc_buffer: allocating 15045.88 MiB on device 0: cudaMalloc failed: out of memory\n0.03.976.435 E ggml_gallocr_reserve_n_impl: failed to allocate CUDA0 buffer of size 15776743680\n0.03.976.436 E graph_reserve: failed to allocate compute buffers\n0.04.051.408 E llama_init_from_model: failed to initialize the context: failed to allocate compute pp buffers\n0.04.051.416 E cmn  common_init_: failed to create context with model '/models/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf'\n0.04.051.425 E cmn  common_init_: failed to create context with model '/models/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf'\n0.04.051.431 E srv    load_model: failed to create_context with model '/models/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf'\n0.04.051.448 I srv    operator(): operator(): cleaning up before exit...\n0.04.052.219 E srv  server_run_i: exiting due to model loading error\n",
+ "error_lines": [
+  "ggml_backend_cuda_buffer_type_alloc_buffer: allocating 15045.88 MiB on device 0: cudaMalloc failed: out of memory",
+  "ggml_gallocr_reserve_n_impl: failed to allocate CUDA0 buffer of size 15776743680",
+  "graph_reserve: failed to allocate compute buffers"
+ ]
+}

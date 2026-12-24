@@ -1,0 +1,59 @@
+{
+ "tool": "llama-server-optuna-bench",
+ "study": "Qwen4-35B-A3B-optuna",
+ "trial": 42,
+ "run": 2,
+ "prompt": "qwen3_8_27b_v2.txt",
+ "params": {
+  "quant": "UD-Q4_K_M",
+  "--cache-type-k": "q8_0",
+  "--cache-type-v": "q4_0",
+  "--batch-size": "8192",
+  "--ubatch-size": "2048",
+  "--threads": "24",
+  "--threads-batch": "24",
+  "--mmproj": "__none__",
+  "--moe-cache-mib": "2048"
+ },
+ "spec_mode": "ngram-map-k4v",
+ "spec_flags": {
+  "--spec-type": "ngram-map-k4v",
+  "--spec-ngram-map-k4v-size-m": 41,
+  "--spec-ngram-map-k4v-size-n": 7,
+  "--spec-ngram-map-k4v-min-hits": 2
+ },
+ "model_file": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+ "cell": {
+  "--ctx-size": "1048576",
+  "--device": "CUDA0,CUDA1",
+  "--n-gpu-layers": "-1",
+  "--main-gpu": "0",
+  "--load-mode": "mmap",
+  "--lazy-mode": "on",
+  "--override-tensor": "per_layer_token_embd=CPU",
+  "--chat-template-file": "/chat_templates/qwen_chat.jinja",
+  "--chat-template-kwargs": "{\"enable_thinking\": false}",
+  "--flash-attn": "on",
+  "--split-mode": "layer",
+  "--n-cpu-moe": "41",
+  "--cache-type-k": "q8_0",
+  "--cache-type-v": "q4_0",
+  "--batch-size": "8192",
+  "--ubatch-size": "2048",
+  "--threads": "24",
+  "--threads-batch": "24",
+  "--mmproj": "__none__",
+  "--moe-cache-mib": "2048"
+ },
+ "ntg": 4096,
+ "status": "error",
+ "timestamp": "2026-12-18T07:43:36.246570+00:00",
+ "error": "generation stream did not complete: finish_reason=None completion_tokens=82 stream_chunks=83 wall=149.4s -- the server likely died mid-stream (see server_log); refusing to mark the launch ok",
+ "objective_s": null,
+ "server_log_tail": "warn: LLAMA_ARG_PORT environment variable is set, but will be overwritten by command line argument --port\n0.00.162.902 W Setting 'enable_thinking' via --chat-template-kwargs is deprecated. Use --reasoning on / --reasoning off instead.\n0.00.166.727 I srv  llama_server: initializing ...\n0.00.166.751 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)\n0.00.166.965 I srv  init_listene: The UI is disabled\n0.00.166.968 I srv  init_listene: Use --ui/--no-ui (or deprecated --webui/--no-webui) to enable/disable\n0.00.167.103 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)\n0.00.169.562 I srv    load_model: loading model '/models/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf'\n0.01.202.724 W common_fit_params: failed to fit params to free device memory: model_params::tensor_buft_overrides already set by user, abort\n0.01.492.174 W llama_model_loader: tensor overrides to CPU are used with mmap enabled - consider using --load-mode none for better performance\n0.01.697.853 W model has unused tensor blk.40.hc_attn_norm.weight (size = 32768 bytes) -- ignoring\n0.01.697.864 W model has unused tensor blk.40.hc_attn_up.weight (size = 1441792 bytes) -- ignoring\n0.01.697.896 W model has unused tensor blk.40.hc_attn_down_inject.weight (size = 1464320 bytes) -- ignoring\n0.01.697.988 W model has unused tensor blk.40.hc_ffn_norm.weight (size = 32768 bytes) -- ignoring\n0.01.697.996 W model has unused tensor blk.40.hc_ffn_up.weight (size = 1441792 bytes) -- ignoring\n0.01.698.032 W model has unused tensor blk.40.hc_ffn_down_inject.weight (size = 1464320 bytes) -- ignoring\n0.01.698.159 W model has unused tensor blk.40.attn_q.weight (size = 11534336 bytes) -- ignoring\n0.01.698.192 W model has unused tensor blk.40.attn_k.weight (size = 720896 bytes) -- ignoring\n0.01.698.225 W model has unused tensor blk.40.attn_v.weight (size = 720896 bytes) -- ignoring\n0.01.698.269 W model has unused tensor blk.40.attn_output.weight (size = 5767168 bytes) -- ignoring\n0.01.698.302 W model has unused tensor blk.40.attn_q_norm.weight (size = 1024 bytes) -- ignoring\n0.01.698.309 W model has unused tensor blk.40.attn_k_norm.weight (size = 1024 bytes) -- ignoring\n0.01.698.316 W model has unused tensor blk.40.indexer.q_proj.weight (size = 2097152 bytes) -- ignoring\n0.01.698.347 W model has unused tensor blk.40.indexer.k_proj.weight (size = 524288 bytes) -- ignoring\n0.01.698.381 W model has unused tensor blk.40.indexer.q_norm.weight (size = 512 bytes) -- ignoring\n0.01.698.388 W model has unused tensor blk.40.indexer.k_norm.weight (size = 512 bytes) -- ignoring\n0.01.698.394 W model has unused tensor blk.40.ffn_gate_inp.weight (size = 2097152 bytes) -- ignoring\n0.01.698.425 W model has unused tensor blk.40.ffn_down_exps.weight (size = 184549376 bytes) -- ignoring\n0.01.698.487 W model has unused tensor blk.40.ffn_gate_exps.weight (size = 184549376 bytes) -- ignoring\n0.01.698.520 W model has unused tensor blk.40.ffn_up_exps.weight (size = 184549376 bytes) -- ignoring\n0.01.698.556 W model has unused tensor blk.40.ffn_gate_inp_shexp.weight (size = 8192 bytes) -- ignoring\n0.01.698.590 W model has unused tensor blk.40.ffn_gate_shexp.weight (size = 720896 bytes) -- ignoring\n0.01.698.623 W model has unused tensor blk.40.ffn_up_shexp.weight (size = 720896 bytes) -- ignoring\n0.01.698.656 W model has unused tensor blk.40.ffn_down_shexp.weight (size = 720896 bytes) -- ignoring\n0.01.698.690 W model has unused tensor blk.40.nextn.eh_proj.weight (size = 5767168 bytes) -- ignoring\n0.01.698.724 W model has unused tensor blk.40.nextn.enorm.weight (size = 8192 bytes) -- ignoring\n0.01.698.732 W model has unused tensor blk.40.nextn.hnorm.weight (size = 32768 bytes) -- ignoring\n0.01.698.739 W model has unused tensor blk.40.nextn.hc_head_norm.weight (size = 32768 bytes) -- ignoring\n0.01.698.745 W model has unused tensor blk.40.nextn.hc_head_down.weight (size = 1441792 bytes) -- ignoring\n0.01.698.787 W model has unused tensor blk.40.nextn.hc_head_up.weight (size = 1441792 bytes) -- ignoring\n0.04.709.203 I cmn          init: llama threadpool init, n_threads = 24\n1.12.039.969 W ggml_cuda_flash_attn_ext_vec: no FlashAttention vector kernel compiled for K/V types q8_0-q4_0, converting K and V to f16 instead (slow). Add \"q8_0-q4_0\" to GGML_CUDA_FA_QUANTS to compile it.\n1.16.479.058 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 1048576, kv_unified = 'false'\n1.16.486.969 I srv  server_run_i: model loaded\n1.16.487.955 I srv  server_on_li: listening on http://0.0.0.0:8080\n1.16.739.494 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1\n1.16.739.608 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0\n2.18.497.553 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   8192, progress = 0.29, t =  61.76 s / 132.65 tokens per second\n2.47.447.316 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  16384, progress = 0.58, t =  90.71 s / 180.63 tokens per second\n3.18.828.882 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  24576, progress = 0.87, t = 122.09 s / 201.30 tokens per second\n3.25.847.810 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  26112, progress = 0.93, t = 129.11 s / 202.25 tokens per second\n3.34.130.459 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  28160, progress = 1.00, t = 137.39 s / 204.96 tokens per second\n3.42.782.499 E CUDA error: out of memory\n3.42.782.505 E /app/ggml/src/ggml-cuda/ggml-cuda.cu:117: CUDA error\n  current device: 1, in function alloc at /app/ggml/src/ggml-cuda/ggml-cuda.cu:734\n3.42.782.506 E   cuMemCreate(&handle, reserve_size, &prop, 0)\nlibggml-base.so.1(+0x18526)[0x7524a999e526]\nlibggml-base.so.1(+0x189aa)[0x7524a999e9aa]\nlibggml-base.so.1(ggml_abort+0x15b)[0x7524a999eb8b]\n/app/libggml-cuda.so(_Z15ggml_cuda_errorPKcS0_S0_iS0_+0xb5)[0x75249688ee05]\n/app/libggml-cuda.so(_ZN18ggml_cuda_pool_vmm5allocEmPm+0x5a1)[0x7524968a9bd1]\n/app/libggml-cuda.so(+0x368c5b)[0x75249689cc5b]\n/app/libggml-cuda.so(+0x36b82d)[0x75249689f82d]\n/app/libggml-cuda.so(+0x37201d)[0x7524968a601d]\nlibggml-base.so.1(ggml_backend_sched_graph_compute_async+0x79c)[0x7524a99c056c]\nlibllama.so.1(_ZN13llama_context13graph_computeEP11ggml_cgraphb+0x10d)[0x7524a9d0e99d]\nlibllama.so.1(_ZN13llama_context14process_ubatchERK12llama_ubatch14llm_graph_typeP22llama_memory_context_iR11ggml_status+0x11b)[0x7524a9d1212b]\nlibllama.so.1(_ZN13llama_context6decodeERK15llama_batch_ext+0x93c)[0x7524a9d1cb6c]\nlibllama-server-impl.so(_ZNSt17_Function_handlerIFvvEZN19server_context_impl6decodeERiiEUlvE_E9_M_invokeERKSt9_Any_data+0x4c)[0x7524aaec8bec]\nlibllama-server-impl.so(_ZN12server_queue14yield_to_queueEOSt8functionIFvvEE+0xa6)[0x7524aae6afb6]\nlibllama-server-impl.so(_ZN19server_context_impl6decodeERii+0x194)[0x7524aaee30d4]\nlibllama-server-impl.so(_ZN19server_context_impl12update_slotsEv+0x576)[0x7524aaee4d66]\nlibllama-server-impl.so(_ZN12server_queue10start_loopEl+0x125)[0x7524aae6bb45]\nlibllama-server-impl.so(+0x125166)[0x7524aae00166]\nlibllama-server-impl.so(_Z12llama_serveriPPc+0x1224)[0x7524aae018a4]\n/lib/x86_64-linux-gnu/libc.so.6(+0x2a1ca)[0x7524aa8401ca]\n/lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x8b)[0x7524aa84028b]\n/app/llama-server(+0x1355)[0x635129aca355]\n",
+ "error_lines": [
+  "CUDA error: out of memory",
+  "/app/ggml/src/ggml-cuda/ggml-cuda.cu:117: CUDA error",
+  "cuMemCreate(&handle, reserve_size, &prop, 0)"
+ ]
+}

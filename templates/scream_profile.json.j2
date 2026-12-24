@@ -23,6 +23,12 @@
   "exe": "/opt/scream/engine-q4e/build/q4e",
   "cwd": "/opt/scream/engine-q4e",
   "log": "/data/logs/q4e.log",
+  {#- Cap thinking for EVERY request (strata reasoning_budget_tokens; read at start,
+      0/absent = no cap). 4096 chosen 2026-12-23: strata logs showed per-request thinking
+      budgets of 7.5k-24.5k tokens burning decode time on routine turns; 4096 keeps room
+      for real reasoning while capping the runaway. Per-request override: reasoning_budget_tokens.
+      Revisit in the tuning/benchmarking strategy pass. -#}
+  "reasoning_budget_tokens": 4096,
   "vision": {
     "exe": "/opt/strata/build-vision/bin/strata-vision",
     "mmproj": "/models/mmproj-F16.gguf",

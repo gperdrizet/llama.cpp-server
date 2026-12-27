@@ -12,6 +12,13 @@ sources in this repo; nothing requires edits outside the commands listed.
 | C | Qwen4-35B-A3B UD-Q4_K_XL | upstream llama.cpp `server-cuda-v1.1.1` | engine (`llama-bench`) + serving | 8082 |
 | D | Qwen3.8-27B UD-Q4_K_M | upstream llama.cpp `server-cuda-v1.1.0` (as sunset) | engine (`llama-bench`, Nov-2026 pattern) + serving | 8083 |
 
+Scaling matrix (Phases 3–4) covers Qwen4 × {q4e, upstream llama.cpp} and
+Qwen3.8 × {upstream llama.cpp}. Qwen3.8 on q4e is not a thing: the engine
+profile is family `qwen4` with a Qwen4-specific MTP draft vocabulary, and the
+sunset llama-cuda artifact stays sunset. Arm naming for plots:
+`<engine>-<model>-ctx<max-context>`, e.g. `q4e-qwen4-ctx786k` — the label
+carries the whole combination so curves self-identify in the plots.
+
 **Warnings, read first:**
 - Stopping `scream-q4e` takes down the assistant (Wren runs on it) and any
   in-flight queue job. The owner drives this window; the assistant is not
@@ -205,7 +212,129 @@ docker run -d --name bench-llama-27b --network llm-network \
 docker rm -f bench-llama-27b
 ```
 
-## 7. Teardown & restore
+## 7. Phase 3 — context-scaling curves (exclusive window)
+
+Question: how do prompt preprocessing (prefill) and generation (decode) rates
+scale with context length? One curve per arm: x = context tokens, y = tok/s,
+each point averaged over several *different* prompts of near-identical length.
+
+Method (`drive.py --mode scaling`):
+- Prompts are slices of the pinned Strata v0.2.9 checkout (`docs/*.md` +
+  `src/**/*.cpp`, path order) — the same corpus as `bench.py`'s medium test,
+  so serving-level numbers are comparable with the engine-level ones.
+- Chars/token is **calibrated per engine** from the API's own usage field
+  (one probe request from a reserved corpus tail that real prompts never
+  read — measured 3.885 on Qwen4/q4e, vs the 3.3 guess in bench.py).
+- Every prompt is a unique slice → no prefix-cache reuse → cold prefill by
+  construction; each record carries `cached_frac` from the engine counters
+  (>5% = contaminated → engine reload, rerun that depth).
+- Each request yields both rates: prefill from time-to-first-token, decode
+  from the generation phase **at that depth** (attention over a longer KV).
+- Per-request engine metric deltas (`--metrics-url`) give engine-reported
+  `prefill_tps_metrics`/`decode_tps_metrics` as a cross-check on the
+  client-side numbers.
+
+q4e arm (MTP-on profile, as production):
+
+```bash
+~/.openclaw/queue/bin/q pause "qwen4 bench window"   # if not already paused
+docker start scream-q4e
+until curl -sf http://100.64.0.2:8081/v1/models | grep -q '"value": "loaded"'; do
+  sleep 10; done
+python3 drive.py --url http://100.64.0.2:8081/v1 --mode scaling \
+  --depths 1024,2048,4096,8192,16384,32768,65536,131072 \
+  --prompts-per-depth 3 --max-tokens 64 \
+  --metrics-url http://100.64.0.2:8081/metrics/prometheus \
+  --arm q4e-qwen4-ctx786k \
+  --out results/scaling-q4e-qwen4.jsonl \
+  --summary-out results/scaling-q4e-qwen4.md
+docker stop scream-q4e
+```
+
+Timing: the deep tail is expensive — a cold 131k-token prefill takes minutes
+on the P100s, ×3 prompts, engine exclusive. The full grid is roughly 30–60
+min of GPU time; trim depths (e.g. drop 131072) if the window is short. Keep
+the queue paused throughout.
+
+llama.cpp arms (the §5/§6 containers, if they load): same command against
+`http://127.0.0.1:8082/v1` (or `:8083`), depths capped by the container's
+`-c` minus generation headroom (at `-c 32768`: `--depths
+1024,2048,4096,8192,16384`), arms `llama-cpp-qwen4-ctx32k` /
+`llama-cpp-qwen38-ctx32k`, metrics at `http://127.0.0.1:808X/metrics`.
+
+Plots (one-time venv, `.venv/` is gitignored):
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install matplotlib
+.venv/bin/python plot_scaling.py results/scaling-*.jsonl \
+  --out results/scaling-curves.png --csv results/scaling-summary.csv
+# engine-reported variant (prefill/decode from server counters):
+.venv/bin/python plot_scaling.py results/scaling-*.jsonl --metrics \
+  --out results/scaling-curves.png
+```
+
+Client-side `prefill_tps` (tokens/TTFT) includes any queueing; the
+engine-reported `prefill_tps_metrics` does not. In the exclusive window the
+two should converge — if they don't, something else was using the GPU; note
+it in the blog.
+
+## 8. Phase 4 — does the max-context setting change rates?
+
+Question: for the **same prompt**, does preprocessing or decode rate differ
+when the server is launched with, say, 256k vs 512k max context?
+
+Design: deterministic skips make prompts **byte-identical across runs**, so
+this is a true same-prompt comparison. One engine launch per variant; the
+depth grid must satisfy depth + max_tokens ≤ the smallest variant.
+
+q4e variants — edit `--max-context` in the profile (same backup/edit/restore
+pattern as §4-B2), `docker restart` between variants, wait for load:
+
+```bash
+cp /opt/scream/data/profile.json /opt/scream/data/profile.json.bak-ctx-sweep
+for CTX in 32768 131072 262144 524288; do
+  python3 - "$CTX" <<'EOF'
+import json, sys
+ctx = sys.argv[1]
+p = "/opt/scream/data/profile.json"
+d = json.load(open(p))
+a = d["args"]
+a[a.index("--max-context") + 1] = ctx
+json.dump(d, open(p, "w"), indent=2)
+print(f"--max-context now {ctx}")
+EOF
+  docker restart scream-q4e
+  until curl -sf http://100.64.0.2:8081/v1/models | grep -q '"value": "loaded"'; do
+    sleep 10; done
+  python3 drive.py --url http://100.64.0.2:8081/v1 --mode scaling \
+    --depths 1024,4096,16384 --prompts-per-depth 3 --max-tokens 64 \
+    --metrics-url http://100.64.0.2:8081/metrics/prometheus \
+    --arm q4e-qwen4-ctx${CTX} \
+    --out results/scaling-q4e-ctx-sweep.jsonl
+done
+# RESTORE the production profile, then verify against the reference:
+mv /opt/scream/data/profile.json.bak-ctx-sweep /opt/scream/data/profile.json
+diff <(python3 -c "import json;print(json.dumps(json.load(open('/opt/scream/data/profile.json'))['args']))") \
+     <(git -C ~/llama.cpp show HEAD:tests/qwen4-p100-bench/profile-args-reference.json) || \
+  echo "WARNING: profile args differ from reference — inspect before resuming"
+```
+
+The production 786432 curve from Phase 3 is the reference line. If a variant
+fails to load, or rates shift at constant depth, that **is** the finding —
+capture engine logs to `results/` either way.
+
+llama.cpp variants — relaunch the bench container with different `-c` (e.g.
+Qwen3.8 at `-c 32768` vs `-c 131072`, if VRAM allows), same grid, arms
+`llama-cpp-qwen38-ctx32768` / `-ctx131072`.
+
+Expected outcome (to verify, not assume): llama.cpp pre-allocates the KV
+cache for the whole window; per-token compute at the same depth should be
+identical unless memory pressure changes allocation behavior — a flat
+comparison is itself the answer. q4e/Strata has a length planner and an
+adaptive expert cache, so shifts there are plausible. The blog answers this
+empirically either way.
+
+## 9. Teardown & restore
 
 ```bash
 docker ps -a --format '{{.Names}}' | grep bench-llama | x -r docker rm -f
@@ -223,10 +352,13 @@ If anything looks wrong with the engine, the cutover SOP is §9 of
 `tests/scream-q4e-trial/DEPLOY.md`; full redeploy is
 `ansible-playbook playbooks/deploy_llm_stack.yml`.
 
-## 8. Results handling
+## 10. Results handling
 
 - Raw outputs: `results/*.jsonl`, `results/*.json`, `results/metrics/*.json` —
   commit them (repo convention: `tests/results/` holds raw records).
+- Scaling artifacts: `results/scaling-*.jsonl` (raw points),
+  `scaling-summary.csv` (aggregated), `scaling-curves.png` (+ `-metrics`
+  variant) — commit all; the PNGs go straight into the blog.
 - Summaries: `results/*.md` — commit; these feed `BLOG-DRAFT.md`.
 - Every record carries `arm`, `url`, `model`, `ts` — no manual labeling needed.
 - `profile-args-reference.json` records the exact `args` array the MTP-on

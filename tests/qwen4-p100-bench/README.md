@@ -11,7 +11,8 @@ Performance only. Intelligence/quality evals are a deliberately later phase.
 | File | What |
 |------|------|
 | `runbook.md` | **The SOP.** Owner-driven, phase by phase, with exact commands. |
-| `drive.py` | Serving-level driver for any OpenAI-compatible endpoint (TTFT, decode, context prefill, concurrency, vision). Stdlib only. Identical methodology across arms. |
+| `drive.py` | Serving-level driver for any OpenAI-compatible endpoint (TTFT, decode, context prefill, **scaling sweeps**, concurrency, vision). Stdlib only. Identical methodology across arms. |
+| `plot_scaling.py` | Context-scaling curves from `scaling` records: prefill + decode tok/s vs context length, one line per arm, mean±sd across prompts. Needs matplotlib (use `.venv/bin/python`, gitignored). |
 | `collect_metrics.py` | Scrape/diff `llamacpp:*` + `strata:*` counters (MTP acceptance, cache hit rate, throughput). |
 | `BLOG-DRAFT.md` | Blog skeleton with setup facts filled in; results tables TBD. |
 | `profile-args-reference.json` | Exact q4e profile `args` at bench time (commit before the window). |
@@ -32,11 +33,16 @@ the pinned `c62d5e3`); upstream arms use `llama-bench` from the
 | C | Qwen4-35B-A3B | upstream llama.cpp v1.1.1 | engine + serving (failure is a finding) |
 | D | Qwen3.8-27B | upstream llama.cpp v1.1.0 | engine + serving (baseline) |
 
+Phases 3–4 add context-scaling sweeps per arm (prefill/decode rate vs context
+length; and whether the max-context launch setting changes rates) — see
+`runbook.md` §7–8. Arm naming carries the combination: `<engine>-<model>-ctx<maxctx>`.
+
 ## Quick start
 
 ```bash
 cd ~/llama.cpp/tests/qwen4-p100-bench
-python3 drive.py --url http://100.64.0.2:8081/v1 --mode decode --max-tokens 32 --arm smoke
+python3 -m venv .venv && .venv/bin/pip install matplotlib   # one-time, for plots
+python3 drive.py --url http://100.64.0.2:8081/v1 --mode decode --max-tokens 64 --arm smoke
 ```
 
 Then follow `runbook.md`. Phase 1 (live probe) needs no downtime; Phase 2

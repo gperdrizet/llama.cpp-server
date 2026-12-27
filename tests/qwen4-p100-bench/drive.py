@@ -7,6 +7,9 @@ same way, so every arm of the matrix is measured identically:
   ttft         time-to-first-token at increasing prompt depths (streaming)
   decode       decode tok/s over a fixed completion length
   context      prefill/read speed at deep contexts (TTFT-dominated)
+  scaling      context-scaling sweep: prefill + decode rate vs prompt depth,
+               N unique prompts per depth (averaged), chars/token calibrated
+               per engine from the API's own usage field
   concurrency  N parallel streaming requests; p50/p95 TTFT + aggregate tok/s
   vision       image prompt: time-to-first-answer-token + decode rate
 
@@ -14,6 +17,9 @@ Examples:
   python3 drive.py --url http://100.64.0.2:8081/v1 --mode decode --arm q4e-mtp-on
   python3 drive.py --url http://127.0.0.1:8082/v1 --mode context --depths 32768,131072
   python3 drive.py --url http://100.64.0.2:8081/v1 --mode concurrency --n 4
+  python3 drive.py --url http://100.64.0.2:8081/v1 --mode scaling \
+      --depths 1024,4096,16384,65536 --prompts-per-depth 3 --max-tokens 64 \
+      --metrics-url http://100.64.0.2:8081/metrics/prometheus --arm q4e-ctx786k
 
 Fairness conventions (kept identical across arms):
   - temperature 0, fixed max_tokens per mode
@@ -21,7 +27,9 @@ Fairness conventions (kept identical across arms):
   - token counts taken from the API `usage` field when present, else SSE
     chunk counting (recorded per-request as `counted`)
   - prompt depths are APPROXIMATE: chars = 4 * tokens (the exact char count
-    is recorded; per-engine tokenization differs slightly)
+    is recorded; per-engine tokenization differs slightly) — except in
+    `scaling` mode, which calibrates chars/token per engine from the API's
+    own usage field and records actual token counts per request
   - decode rate excludes the first token (it is inside TTFT):
         rate = (n_tokens - 1) / (t_last_delta - t_first_delta)
 
@@ -35,6 +43,85 @@ BASE_PARAGRAPH = (
     "The quick brown fox jumps over the lazy dog while two Tesla P100 graphics "
     "cards hum in a rack somewhere in a home laboratory. "
 )
+
+# scaling mode ----------------------------------------------------------------
+# Same instruction suffix bench.py's medium test uses ("answer only with: OK",
+# Slovenian — the engine's draft vocabulary was tuned on it).
+SCALING_INSTRUCTION = "\n\nOdgovori samo z: V redu."
+# Chars at the corpus tail reserved for the calibration probe; real prompts
+# never read it, so the probe cannot warm the prefix cache under them.
+RESERVED_TAIL = 200_000
+METRIC_KEYS = (
+    "llamacpp:prompt_seconds_total",
+    "llamacpp:prompt_tokens_total",
+    "llamacpp:prompt_tokens_cached_total",
+    "llamacpp:tokens_predicted_seconds_total",
+    "llamacpp:tokens_predicted_total",
+)
+
+
+def load_corpus(root: str) -> str:
+    """docs/*.md + src/**/*.cpp in path order, each under a '=== path ===' line.
+
+    Byte-identical construction to bench/bench.py's corpus(), so scaling
+    numbers are comparable with the engine-level medium test. The checkout is
+    pinned (Strata v0.2.9 = c62d5e3); bench.py validates that itself.
+    """
+    from pathlib import Path
+    root = Path(root)
+    key = lambda p: p.parts  # noqa: E731
+    files = (sorted(root.glob("docs/*.md"), key=key)
+             + sorted(root.glob("src/**/*.cpp"), key=key))
+    if not files:
+        sys.exit(f"no corpus files under {root} (expected docs/*.md + src/**/*.cpp)")
+    parts = []
+    for f in files:
+        t = f.read_text(encoding="utf-8", errors="replace")
+        parts.append(f"\n\n=== {f.relative_to(root).as_posix()} ===\n{t}")
+    return "".join(parts)
+
+
+def scrape_metrics(metrics_url: str):
+    """{counter: value} for METRIC_KEYS present in the scrape; None on failure."""
+    try:
+        with urllib.request.urlopen(metrics_url, timeout=30) as r:
+            text = r.read().decode("utf-8", "replace")
+    except Exception as e:
+        print(f"metrics scrape failed ({e}) — continuing without engine metrics",
+              file=sys.stderr)
+        return None
+    out = {}
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        name, _, val = line.rpartition(" ")
+        base = name.split("{")[0]
+        if base in METRIC_KEYS:
+            try:
+                out[base] = float(val)
+            except ValueError:
+                pass
+    return out
+
+
+def calibrate_chars_per_token(url, model, corpus, api_key, timeout):
+    """One probe request from the reserved tail region -> measured chars/token.
+
+    Uses the endpoint's own tokenizer via usage.prompt_tokens, so depth grids
+    land close to nominal on every engine without shipping a tokenizer.
+    """
+    probe = corpus[len(corpus) - RESERVED_TAIL:
+                   len(corpus) - RESERVED_TAIL + 50_000]
+    m = one_request(url, model, [{"role": "user", "content": probe}],
+                    1, api_key, timeout)
+    pt = m["prompt_tokens_api"]
+    if not pt:
+        sys.exit("calibration failed: endpoint returned no usage.prompt_tokens "
+                 "(scaling needs it; or pass --no-calibrate --chars-per-token)")
+    cpt = len(probe) / pt
+    print(f"calibration: {len(probe)} chars -> {pt} tokens = {cpt:.3f} chars/token",
+          file=sys.stderr)
+    return cpt
 
 
 def build_prompt(approx_tokens: int) -> str:
@@ -257,11 +344,109 @@ def run_mode(args):
         recs.append(make_record(args, "vision", **m))
         print(json.dumps(recs[-1]), file=sys.stderr)
 
+    elif args.mode == "scaling":
+        depths = [int(x) for x in args.depths.split(",")]
+        corpus = load_corpus(args.corpus_dir)
+        usable = len(corpus) - RESERVED_TAIL
+        cpt = args.chars_per_token
+        if not args.no_calibrate:
+            cpt = calibrate_chars_per_token(url, args.model, corpus,
+                                            args.api_key, args.timeout)
+        used_skips = set()
+        for d in depths:
+            chars = int(d * cpt)
+            if chars + len(SCALING_INSTRUCTION) > usable:
+                sys.exit(f"depth {d} needs ~{chars} chars; usable corpus region "
+                         f"is {usable} chars (max depth ~{int(usable / cpt)})")
+            for k in range(args.prompts_per_depth):
+                # deterministic unique skip per (depth, prompt); collisions
+                # advance by a prime stride. Unique text => no prefix-cache
+                # reuse between prompts (cold prefill by construction).
+                span = usable - chars
+                skip = (d * 1000003 + k * 999983) % span
+                while skip in used_skips:
+                    skip = (skip + 7919) % span
+                used_skips.add(skip)
+                text = corpus[skip:skip + chars] + SCALING_INSTRUCTION
+                mb = scrape_metrics(args.metrics_url) if args.metrics_url else None
+                m = one_request(url, args.model, msgs(text), args.max_tokens,
+                                args.api_key, args.timeout)
+                rec = make_record(args, "scaling", depth_nominal=d, prompt_idx=k,
+                                  skip=skip, prompt_chars=len(text),
+                                  chars_per_token=round(cpt, 4),
+                                  corpus_dir=args.corpus_dir, **m)
+                if m["prompt_tokens_api"]:
+                    rec["prefill_tps"] = round(
+                        m["prompt_tokens_api"] / m["ttft_s"], 1)
+                ma = scrape_metrics(args.metrics_url) if args.metrics_url else None
+                if mb and ma:
+                    dsec = (ma.get("llamacpp:prompt_seconds_total", 0.0)
+                            - mb.get("llamacpp:prompt_seconds_total", 0.0))
+                    dtok = (ma.get("llamacpp:prompt_tokens_total", 0.0)
+                            - mb.get("llamacpp:prompt_tokens_total", 0.0))
+                    dcach = (ma.get("llamacpp:prompt_tokens_cached_total", 0.0)
+                             - mb.get("llamacpp:prompt_tokens_cached_total", 0.0))
+                    psec = (ma.get("llamacpp:tokens_predicted_seconds_total", 0.0)
+                            - mb.get("llamacpp:tokens_predicted_seconds_total", 0.0))
+                    ptok = (ma.get("llamacpp:tokens_predicted_total", 0.0)
+                            - mb.get("llamacpp:tokens_predicted_total", 0.0))
+                    rec["metrics_delta"] = {
+                        "prompt_seconds": round(dsec, 3),
+                        "prompt_tokens": int(dtok),
+                        "prompt_tokens_cached": int(dcach),
+                        "predicted_seconds": round(psec, 3),
+                        "predicted_tokens": int(ptok),
+                    }
+                    if dsec > 0 and dtok > 0:
+                        rec["prefill_tps_metrics"] = round(dtok / dsec, 1)
+                    if psec > 0 and ptok > 0:
+                        rec["decode_tps_metrics"] = round(ptok / psec, 1)
+                    if m["prompt_tokens_api"]:
+                        rec["cached_frac"] = round(
+                            dcach / m["prompt_tokens_api"], 4)
+                        if rec["cached_frac"] > 0.05:
+                            print(f"WARNING depth {d} prompt {k}: "
+                                  f"{rec['cached_frac']:.0%} of the prompt came "
+                                  f"from cache — point is contaminated, rerun "
+                                  f"after an engine reload", file=sys.stderr)
+                recs.append(rec)
+                print(json.dumps(rec), file=sys.stderr)
+
     return recs
 
 
 def summarize(args, recs):
     lines = [f"## {args.mode} @ {args.url} (arm: {args.arm or 'unset'})", ""]
+    if args.mode == "scaling":
+        by_depth = {}
+        for r in recs:
+            by_depth.setdefault(r["depth_nominal"], []).append(r)
+        hdr = ["depth (nominal)", "n", "actual tokens mean±sd",
+               "prefill tps mean±sd", "decode tps mean±sd", "ttft_s mean",
+               "cached_frac max"]
+        lines.append("| " + " | ".join(hdr) + " |")
+        lines.append("|" + "---|" * len(hdr))
+        for d in sorted(by_depth):
+            rs = by_depth[d]
+
+            def ms(key):
+                vals = [r[key] for r in rs if r.get(key) is not None]
+                if not vals:
+                    return "-"
+                if len(vals) == 1:
+                    return f"{vals[0]}"
+                return f"{statistics.mean(vals):.1f}±{statistics.pstdev(vals):.1f}"
+
+            toks = [r["prompt_tokens_api"] for r in rs if r.get("prompt_tokens_api")]
+            ttfts = [r["ttft_s"] for r in rs if r.get("ttft_s") is not None]
+            cmax = max((r.get("cached_frac") or 0) for r in rs)
+            tok_s = (f"{statistics.mean(toks):.0f}±{statistics.pstdev(toks):.0f}"
+                     if len(toks) > 1 else (f"{toks[0]:.0f}" if toks else "-"))
+            ttft_s = f"{statistics.mean(ttfts):.2f}" if ttfts else "-"
+            row = [str(d), str(len(rs)), tok_s, ms("prefill_tps"),
+                   ms("decode_tps"), ttft_s, f"{cmax:.2%}"]
+            lines.append("| " + " | ".join(row) + " |")
+        return "\n".join(lines)
     hdr = ["depth/approx", "ttft_s", "ttft_content_s", "decode_tps",
            "prefill_tps", "e2e_s", "completion_tokens", "reasoning_tokens"]
     lines.append("| " + " | ".join(hdr) + " |")
@@ -288,10 +473,22 @@ def main():
     ap.add_argument("--model", default=None,
                     help="model id (default: first from /v1/models)")
     ap.add_argument("--mode", required=True,
-                    choices=("ttft", "decode", "context", "concurrency", "vision"))
+                    choices=("ttft", "decode", "context", "scaling",
+                             "concurrency", "vision"))
     ap.add_argument("--depths", default="512,2048,8192",
-                    help="comma-separated approx token depths (ttft/context)")
+                    help="comma-separated approx token depths (ttft/context/scaling)")
     ap.add_argument("--n", type=int, default=4, help="concurrency width")
+    ap.add_argument("--prompts-per-depth", type=int, default=3,
+                    help="scaling: unique prompts per depth (averaged)")
+    ap.add_argument("--corpus-dir", default="/opt/scream/src/strata",
+                    help="scaling: text corpus root (docs/*.md + src/**/*.cpp)")
+    ap.add_argument("--chars-per-token", type=float, default=3.3,
+                    help="scaling: fallback ratio when --no-calibrate")
+    ap.add_argument("--no-calibrate", action="store_true",
+                    help="scaling: skip the probe request, use --chars-per-token")
+    ap.add_argument("--metrics-url", default=None,
+                    help="scaling: prometheus endpoint for per-request engine "
+                         "metric deltas (coldness check + engine-side rates)")
     ap.add_argument("--max-tokens", type=int, default=128)
     ap.add_argument("--arm", default=None, help="label stored in every record")
     ap.add_argument("--host-tag", default=None, help="free-form host/engine note")

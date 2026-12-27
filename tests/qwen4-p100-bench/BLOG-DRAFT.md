@@ -85,7 +85,9 @@ listing in `profile-args-reference.json` in this directory.
   v1.1.0 (the pre-sunset baseline, Nov-2026 methodology reused).
 - **Serving driver** (`drive.py`): identical across arms — temperature 0,
   warmup excluded, TTFT from streamed first delta, decode rate excludes the
-  first token, token counts from API usage when available.
+  first token, token counts from API usage when available. Scaling sweeps
+  additionally calibrate chars/token per engine from the API's usage field
+  and average several unique prompts per depth.
 - **Caveats we state up front**: q4e's expert cache adapts within a session
   (engine-level bench runs once per fresh load); repeated prompts hit the KV
   prefix cache (a feature — production runs ~93% cached — but context-mode
@@ -115,6 +117,29 @@ _TBD — including the load outcome if it fails (arch support / VRAM fit)_
 
 _TBD from `results/arm-d-llama-bench.jsonl`; compare against the pre-sunset
 record in `tests/results/`_
+
+### Scaling: how rates move with context length
+
+_Figures from `results/scaling-curves.png` — prefill and decode panels, one
+line per arm, mean±sd across the prompts at each depth._
+
+TBD — two questions, two sets of curves:
+
+1. **Rate vs context length**: prompt-preprocessing and generation tok/s as
+   prompts grow from 1k to 131k tokens, per model×engine. Prompts are slices
+   of the pinned Strata checkout (the same corpus as the engine-level medium
+   test); chars/token is calibrated per engine from the API's usage field
+   (3.885 measured on q4e/Qwen4 — the 3.3 rule of thumb would have been 15%
+   off); every prompt is a unique slice, so prefill is cold by construction
+   and the engine's own counters confirm it (`cached_frac` ≈ 0 at every
+   point). Decode is measured *at* each depth, so the attention cost over a
+   growing KV cache is in the curve.
+2. **Does the max-context setting change rates?** Same prompts (deterministic
+   slices → byte-identical across runs) at server launch contexts of
+   32k/128k/256k/512k on q4e and 32k/128k on llama.cpp. Flat curves mean the
+   setting only buys memory headroom; shifting curves mean the engine's
+   memory planning leaks into per-token speed. TBD which — and whether the
+   production 786k setting costs anything at shallow depths.
 
 ### Production telemetry (first four days, real traffic)
 

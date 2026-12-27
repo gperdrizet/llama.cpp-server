@@ -1,0 +1,23 @@
+{
+ "note": "q4e profile args at bench time (2026-12-27); MTP-off arm removes --mtp/--draft-vocab only",
+ "model_name": "qwen4-35b-a3b-ud-q4_k_xl",
+ "args": [
+  "--native",
+  "/models/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+  "--mtp",
+  "nextn",
+  "--draft-vocab",
+  "/opt/scream/engine/data/draft_vocab_sl.bin",
+  "--max-context",
+  "786432",
+  "--spec",
+  "2",
+  "--lookup",
+  "15",
+  "--conversation-cache-mib",
+  "0",
+  "--batch",
+  "4",
+  "--vision"
+ ]
+}

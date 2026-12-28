@@ -88,6 +88,15 @@
           - "memlock:-1:-1"
           - "as:-1:-1"
 
+        # Hard RAM cap (host_vars llama_container_memory). On shared desktop hosts
+        # an unbounded llama-server once filled 15 GiB RAM + swap and locked the box
+        # (ethics-gradient, 2026-12-28). The cap makes the cgroup OOM-kill
+        # llama-server at the limit — we lose the model, not the system.
+        # memory_swap == memory => the container may not use swap at all.
+        # Undefined on hosts without the var (e.g. pyrite) => no cap, as before.
+        memory: "{{ llama_container_memory | default(omit) }}"
+        memory_swap: "{{ llama_container_memory | default(omit) }}"
+
         # Automatically recreate the container if configuration changes
         recreate: "{{ llama_config.changed or (jinja_config.changed | default(false)) or ansible_docker_recreate | default(false) }}"
 

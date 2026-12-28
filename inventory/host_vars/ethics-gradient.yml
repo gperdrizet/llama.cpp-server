@@ -6,3 +6,4 @@ preset_file_src: "ethics_gradient.ini"            # Llama.cpp presets per model
 host_models_dir: "/mnt/fast_scratch/llama-models" # Location of model files
 has_custom_template: false                        # No custom chat templates for ethics-gradient
 llama_docker_image: "ghcr.io/ggml-org/llama.cpp:server-cuda-v1.1.0"  # pinned: cluster-wide uniform version (pyrite + ethics-gradient)
+llama_container_memory: "8g"   # Hard RAM cap for llama-cuda (2026-12-28 OOM incident): cgroup OOM-kills llama-server at 8 GiB instead of the host filling to ~97% and locking up. Playbook sets memory_swap to the same value => zero swap for the container (host swap is already nearly full; container swap use = thrash). We lose the model, not the system.
